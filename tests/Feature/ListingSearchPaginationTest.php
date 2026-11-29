@@ -264,4 +264,49 @@ class ListingSearchPaginationTest extends TestCase
         $this->getJson('/api/reports/vehicle-statements')->assertOk()
             ->assertJsonPath('pagination.total', 2);
     }
+
+    public function test_vehicle_statement_office_filter_only_returns_matching_cars_and_totals(): void
+    {
+        $driver = Drivers::create(['driver_name' => 'Driver', 'phone_number' => '01000000003',
+            'identification_number' => '12345678901236', 'license_number' => 'LICENSE-3']);
+        $alpha = Vehicle::create(['vehicle_number' => 'ALPHA-1', 'type' => 'office', 'office_name' => 'مكتب ألفا']);
+        $beta = Vehicle::create(['vehicle_number' => 'BETA-1', 'type' => 'office', 'office_name' => 'مكتب بيتا']);
+        $private = Vehicle::create(['vehicle_number' => 'PRIV-1', 'type' => 'private']);
+
+        $order = ShipOrderData::create(['order_number' => 'MIXED', 'order_type' => 'import', 'noloans' => 100]);
+        $operatingOrder = OperatingOrder::create(['ship_order_data_id' => $order->id]);
+        // One policy with an office car and a private car, one with another office's car.
+        $mixed = Policy::create(['ship_order_data_id' => $order->id, 'operating_order_id' => $operatingOrder->id]);
+        $alphaAssignment = VehicleDriverAssignment::create(['policy_id' => $mixed->id, 'driver_id' => $driver->id, 'vehicle_id' => $alpha->id]);
+        $privateAssignment = VehicleDriverAssignment::create(['policy_id' => $mixed->id, 'driver_id' => $driver->id, 'vehicle_id' => $private->id]);
+        $betaPolicy = Policy::create(['ship_order_data_id' => $order->id, 'operating_order_id' => $operatingOrder->id]);
+        VehicleDriverAssignment::create(['policy_id' => $betaPolicy->id, 'driver_id' => $driver->id, 'vehicle_id' => $beta->id]);
+        \App\Models\DriverExtra::create(['vehicle_driver_assignment_id' => $alphaAssignment->id, 'extra_type' => 'driver_tip', 'extra_amount' => 10]);
+        \App\Models\DriverExtra::create(['vehicle_driver_assignment_id' => $privateAssignment->id, 'extra_type' => 'driver_tip', 'extra_amount' => 25]);
+
+        // Office (any): both policies, but the private car on the mixed policy is not loaded.
+        $office = $this->getJson('/api/reports/vehicle-statements?vehicle_type=office')->assertOk()
+            ->assertJsonPath('totals.total_driver_extras', 10);
+        $policies = collect($office->json('data.0.policies'))->keyBy('id');
+        $this->assertCount(2, $policies);
+        // Policy::vehicleDriverAssignments is hasOne: one car per policy, the one matching the filter.
+        $this->assertSame('ALPHA-1', $policies[$mixed->id]['vehicle_driver_assignments']['vehicle']['vehicle_number']);
+        $this->assertSame(1, $policies[$mixed->id]['other_vehicles_count']);
+        $this->assertSame(0, $policies[$betaPolicy->id]['other_vehicles_count']);
+
+        // A single office.
+        $beta = $this->getJson('/api/reports/vehicle-statements?vehicle_type=office&office_name='.urlencode('مكتب بيتا'))->assertOk()
+            ->assertJsonPath('totals.total_driver_extras', 0);
+        $this->assertSame([$betaPolicy->id], collect($beta->json('data.0.policies'))->pluck('id')->all());
+
+        // office_name is ignored unless the type is "office"; the private filter shows the private car.
+        $private = $this->getJson('/api/reports/vehicle-statements?vehicle_type=private&office_name='.urlencode('مكتب بيتا'))->assertOk()
+            ->assertJsonPath('totals.total_driver_extras', 25)
+            ->assertJsonPath('data.0.policies.0.other_vehicles_count', 1);
+        $this->assertSame('PRIV-1', $private->json('data.0.policies.0.vehicle_driver_assignments.vehicle.vehicle_number'));
+
+        // Without a car type filter nothing is flagged (existing behaviour is unchanged).
+        $all = $this->getJson('/api/reports/vehicle-statements')->assertOk();
+        $this->assertSame([0, 0], collect($all->json('data.0.policies'))->pluck('other_vehicles_count')->all());
+    }
 }
