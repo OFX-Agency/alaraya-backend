@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Activitylog\LogOptions;
@@ -63,5 +64,28 @@ class Treasury extends Model
     public function shiftHandles()
     {
         return $this->hasMany(TreasuryShiftHandle::class);
+    }
+
+    /**
+     * Treasuries the user may see: all of them for admins and users with
+     * `view_any treasury`, otherwise only the ones the user is assigned to.
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->hasRole('admin') || $user->can('view_any treasury')) {
+            return $query;
+        }
+
+        return $query->whereHas('users', fn (Builder $q) => $q->where('users.id', $user->id));
+    }
+
+    public function hasLedgerHistory(): bool
+    {
+        return $this->receivableTransactions()->exists()
+            || $this->payableTransactions()->exists()
+            || $this->deductions()->exists()
+            || $this->shiftHandles()->exists()
+            || TransportReceipt::where('treasury_id', $this->id)->exists()
+            || OrderReceipt::where('treasury_id', $this->id)->exists();
     }
 }

@@ -18,11 +18,33 @@ class ShareLink extends Model
         'user_id',
         'type',
         'body',
+        'expires_at',
     ];
 
     protected $casts = [
         'body' => 'array',
+        'expires_at' => 'datetime',
     ];
+
+    /** Links created before expiry was introduced have no expiry date and stay valid. */
+    public function isExpired(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->isPast();
+    }
+
+    /**
+     * The report parameters. Older links stored the body JSON-encoded twice, so a
+     * string is decoded once more.
+     */
+    public function payload(): array
+    {
+        $body = $this->body;
+        if (is_string($body)) {
+            $body = json_decode($body, true);
+        }
+
+        return is_array($body) ? $body : [];
+    }
 
     public function getActivitylogOptions(): LogOptions
     {

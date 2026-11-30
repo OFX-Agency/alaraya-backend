@@ -15,6 +15,7 @@ class TreasuryDeduction extends Model
     protected $fillable = [
         'order_receipt_id',
         'transport_receipt_id',
+        'covenant_policy_id',
         'user_id',
         'treasury_id',
         'amount',

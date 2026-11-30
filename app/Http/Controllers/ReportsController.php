@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\ShipOrderData;
 use App\Models\ShareLink;
+use App\Models\User;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use App\Models\Client;
 use App\Models\Vehicle;
 use App\Models\Drivers;
@@ -14,6 +17,29 @@ use App\Models\OperatingOrder;
 
 class ReportsController extends Controller
 {
+    /** Report types that can be shared publicly, with the body fields each one accepts. */
+    private const SHAREABLE_REPORTS = [
+        'vehicle_report' => ['number'],
+        'torrents_report' => ['number'],
+        'loading_withdrawal_report' => ['number'],
+        'client_account_statements' => ['number', 'name', 'clientName', 'client_id'],
+        'vehicle_statement' => ['is_cleared', 'from_date', 'to_date', 'vehicle_number', 'vehicle_type', 'office_name', 'search'],
+    ];
+
+    /** How long a newly created share link stays valid. */
+    private const SHARE_LINK_DAYS = 30;
+
+    /**
+     * The user whose access limits apply to a report: the logged-in user, or the
+     * creator of a public share link while it is being served.
+     */
+    private ?User $viewer = null;
+
+    private function viewer(): ?User
+    {
+        return $this->viewer ?? auth()->user();
+    }
+
     /**
      * Match ship orders by permit number (رقم الإذن), booking number (رقم البوكنج)
      * or inbound bill of lading number (بوليصة الوارد).
@@ -22,7 +48,7 @@ class ReportsController extends Controller
     {
         $searchValue = trim($searchValue);
 
-        return ShipOrderData::query()->where(function ($q) use ($searchValue) {
+        return ShipOrderData::query()->visibleTo($this->viewer())->where(function ($q) use ($searchValue) {
             $q->where('order_number', 'LIKE', "%{$searchValue}%")
                 ->orWhereHas('shipBookings', fn ($b) => $b->where('booking_number', 'LIKE', "%{$searchValue}%"))
                 ->orWhereHas('shipPolicies', fn ($p) => $p->where('policy_number', 'LIKE', "%{$searchValue}%"));
@@ -97,12 +123,13 @@ class ReportsController extends Controller
             $searchValue = $number;
 
             // Check if ship order exists
-            $shipOrder = ShipOrderData::where('order_number', 'LIKE', "%{$searchValue}%")->first();
+            $shipOrder = ShipOrderData::visibleTo($this->viewer())->where('order_number', 'LIKE', "%{$searchValue}%")->first();
             if (!$shipOrder) {
                 return response()->json(['error' => 'Ship order not found'], 404);
             }
 
             $report = ShipOrderData::query()
+                ->visibleTo($this->viewer())
                 ->where('order_number', 'LIKE', "%{$searchValue}%")
                 ->with('operatingOrder.vehicles.vehicle')
                 ->with('operatingOrder.drivers.driver')
@@ -143,11 +170,11 @@ class ReportsController extends Controller
                 'orderReceipts.client'
             ]);
 
-            if ($request->user() && !$request->user()->hasRole('admin')) {
-                $query->whereHas('treasuries', fn ($q) => $q->whereIn('treasuries.id', $request->user()->treasuries()->pluck('treasuries.id')));
-            }
+            // Admins (and holders of "view_any reports") see every order; others only their treasuries' orders.
+            $query->visibleTo($this->viewer(), 'view_any reports');
             $number = $request->number;
-            $clientName = $request->clientName;
+            // The client report page sends "name"; older callers send "clientName".
+            $clientName = $request->clientName ?? $request->name;
 
             // Apply filters if parameters are provided
             if (!empty($number)) {
@@ -483,6 +510,9 @@ class ReportsController extends Controller
                 'shipLineClients.shipLineClientFactories.factory',
             ]);
 
+            // Admins (and holders of "view_any reports") see every order; others only their treasuries' orders.
+            $query->visibleTo($this->viewer(), 'view_any reports');
+
             // A vehicle statement is policy-based. Always require at least one policy
             // matching the active filters so unassigned ship orders do not affect the
             // unfiltered report while disappearing from both clearance states.
@@ -641,81 +671,83 @@ class ReportsController extends Controller
 
     public function GenerateShareLink(Request $request)
     {
-        try {
-            $request->validate([
-                'type' => 'required|string',
-                'body' => 'required|array',
-            ]);
+        $validated = $request->validate([
+            'type' => ['required', 'string', Rule::in(array_keys(self::SHAREABLE_REPORTS))],
+            'body' => 'required|array',
+        ]);
 
-            $serialNumber = ShareLink::generateSerialNumber();
-            $link = ShareLink::create([
-                'serial_number' => $serialNumber,
-                'user_id' => auth()->id(),
-                'type' => $request->type,
-                'body' => json_encode($request->body),
-            ]);
+        // Keep only the fields the report understands, as plain scalars.
+        $body = collect($validated['body'])
+            ->only(self::SHAREABLE_REPORTS[$validated['type']])
+            ->filter(fn ($value) => is_scalar($value) && trim((string) $value) !== '')
+            ->map(fn ($value) => is_string($value) ? trim($value) : $value)
+            ->all();
 
-            return response()->json([
-                'serial' => $link->serial_number,
-                'url' => "https://port-operations-management-system.vercel.app/reports/share-links/" . $link->serial_number,
-            ]);
-        } catch (\Throwable $th) {
-            return response()->json([
-                'error' => 'Failed to generate share link',
-                'message' => $th->getMessage()
-            ], 500);
+        // A link must point at something specific; an empty search would share every order.
+        $needsTarget = $validated['type'] !== 'vehicle_statement';
+        if ($needsTarget && empty($body['number']) && empty($body['name']) && empty($body['clientName']) && empty($body['client_id'])) {
+            throw ValidationException::withMessages(['body' => 'حدد رقم الإذن أو العميل قبل مشاركة التقرير.']);
         }
+
+        $link = ShareLink::create([
+            'serial_number' => ShareLink::generateSerialNumber(),
+            'user_id' => $request->user()->id,
+            'type' => $validated['type'],
+            'body' => $body,
+            'expires_at' => now()->addDays(self::SHARE_LINK_DAYS),
+        ]);
+
+        return response()->json([
+            'serial' => $link->serial_number,
+            'url' => rtrim(config('app.frontend_url'), '/').'/reports/share-links/'.$link->serial_number,
+            'expires_at' => $link->expires_at,
+        ]);
     }
 
     public function getSharedReport(Request $request, $serial)
     {
-        try {
-            $link = ShareLink::where('serial_number', $serial)->firstOrFail();
-
-            // Ensure body is an array
-            $body = is_array($link->body) ? $link->body : (is_string($link->body) ? json_decode($link->body, true) : []);
-
-            $number = $body['number'] ?? '';
-            $number = intval($number);
-            $request->merge($body); // now $request has all body fields
-            switch ($link->type) {
-                case 'vehicle_report':
-                    $report = $this->vehicleReport($number ?? '');
-                    break;
-                case 'torrents_report':
-                    $report = $this->torrentsReports($number ?? '');
-                    break;
-                case 'loading_withdrawal_report':
-                    $report = $this->LoadingWithdrawalReport($number ?? '');
-                    break;
-                case 'client_account_statements':
-                    $report = $this->clientAccountStatements($request);
-                    break;
-                case 'vehicle_statement':
-                    $report = $this->vehicleStatement($request);
-                    break;
-                default:
-                    return response()->json(['error' => 'Invalid report type'], 400);
-            }
-
-            return response()->json([
-                'success' => true,
-                'report_type' => $link->type,
-                'data' => $report->getData()
-            ], 200);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $th) {
+        $link = ShareLink::with('user')->where('serial_number', $serial)->first();
+        if (! $link || $link->isExpired() || ! $link->user) {
+            // Expired links and links whose creator was removed are treated as not found.
             return response()->json([
                 'error' => 'Share link not found',
-                'message' => 'The provided serial number does not exist'
+                'message' => 'الرابط غير موجود أو انتهت صلاحيته.',
             ], 404);
-        } catch (\Throwable $th) {
-            return response()->json([
-                'error' => 'Failed to retrieve shared report',
-                'message' => $th->getMessage(),
-                'line' => $th->getLine(),
-                'file' => $th->getFile(),
-            ], 500);
         }
+
+        // The report is served with the access limits of the user who created the link.
+        $this->viewer = $link->user;
+        $request->setUserResolver(fn () => $link->user);
+
+        $body = $link->payload();
+        $request->replace($body);
+        $number = trim((string) ($body['number'] ?? ''));
+
+        try {
+            $report = match ($link->type) {
+                'vehicle_report' => $this->vehicleReport($number),
+                'torrents_report' => $this->torrentsReports($number),
+                'loading_withdrawal_report' => $this->LoadingWithdrawalReport($number),
+                'client_account_statements' => $this->clientAccountStatements($request),
+                'vehicle_statement' => $this->vehicleStatement($request),
+                default => null,
+            };
+        } finally {
+            $this->viewer = null;
+        }
+
+        if (! $report) {
+            return response()->json(['error' => 'Invalid report type'], 400);
+        }
+        if ($report->getStatusCode() >= 400) {
+            return response()->json(['error' => 'Failed to retrieve shared report', 'message' => 'لا توجد بيانات لهذا التقرير.'], $report->getStatusCode() === 404 ? 404 : 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'report_type' => $link->type,
+            'data' => $report->getData(),
+        ], 200);
     }
 
     public function dashboard()

@@ -6,23 +6,20 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateTreasuryRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
-        return true;
+        return (bool) $this->user()?->hasRole('admin');
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * `balance` is intentionally not editable: changing it directly would make the
+     * balance disagree with the ledger. Use deposits, transfers and deductions.
      */
     public function rules(): array
     {
         return [
-            //
+            'is_main' => 'required|boolean',
+            'name' => 'required|string|max:255',
         ];
     }
 }

@@ -57,6 +57,11 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    /*
+    | Public address of the frontend, used to build share links.
+    */
+    'frontend_url' => env('FRONTEND_URL', 'https://port-operations-management-system.vercel.app'),
+
     'asset_url' => env('ASSET_URL'),
 
     /*

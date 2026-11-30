@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Models\Activity;
@@ -41,6 +41,23 @@ class ShipOrderData extends Model
     {
         $activity->description = class_basename($this) . " {$eventName}";
     }
+    /**
+     * Orders the user may see: every order for admins and holders of the given
+     * "view_any" permission, otherwise only orders charged to one of the user's
+     * treasuries. A missing user (e.g. a deleted share-link owner) sees nothing.
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user, string $permission = 'view_any ship_order_data'): Builder
+    {
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+        if ($user->hasRole('admin') || $user->can($permission)) {
+            return $query;
+        }
+
+        return $query->whereHas('treasuries', fn (Builder $q) => $q->whereIn('treasuries.id', $user->treasuries()->pluck('treasuries.id')));
+    }
+
     public function treasuries()
     {
         return $this->belongsToMany(

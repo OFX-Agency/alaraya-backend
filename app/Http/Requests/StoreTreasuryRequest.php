@@ -6,23 +6,21 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreTreasuryRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
-        return true;
+        return (bool) $this->user()?->hasRole('admin');
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * The opening balance can only be set when the treasury is created.
+     * Afterwards the balance changes only through deposits, transfers and deductions.
      */
     public function rules(): array
     {
         return [
-            //
+            'is_main' => 'required|boolean',
+            'name' => 'required|string|max:255',
+            'balance' => 'nullable|numeric|min:0|decimal:0,2',
         ];
     }
 }

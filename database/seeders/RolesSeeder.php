@@ -71,6 +71,11 @@ class RolesSeeder extends Seeder
             }
         }
 
+        // Money movements on the main treasury.
+        foreach (['deposit treasury', 'transfer treasury'] as $name) {
+            $permissions[] = Permission::firstOrCreate(['name' => $name]);
+        }
+
         // Admin gets all permissions
         $adminRole->syncPermissions($permissions);
 
@@ -82,6 +87,7 @@ class RolesSeeder extends Seeder
 
         // Account Managers may delete ship orders (receipt history still blocks deletion).
         $accountManagerRole->givePermissionTo('delete ship_order_data');
+        $accountManagerRole->givePermissionTo(['deposit treasury', 'transfer treasury']);
 
         // Create default admin user safely
         $adminUser = User::firstOrCreate(

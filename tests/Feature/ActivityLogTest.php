@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Activity;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
@@ -21,17 +22,16 @@ use Tests\TestCase;
  *   each log entry correctly records the authenticated user as the causer.
  *
  * DATABASE:
- *   Uses the real application database (no RefreshDatabase / transaction rollback).
- *   A single test user is created once for the whole class (setUpBeforeClass) and
- *   force-deleted after all tests complete (tearDownAfterClass).
- *   All other test records and their activity_log rows are deleted in each test's
- *   tearDown.
+ *   Runs on the in-memory SQLite test database (RefreshDatabase), never on the
+ *   real application database. A test user is created before each test.
  *
  * RUN:
  *   php artisan test --filter=ActivityLogTest --stop-on-failure
  */
 class ActivityLogTest extends TestCase
 {
+    use RefreshDatabase;
+
     // -------------------------------------------------------------------------
     // Shared test user (created once, reused across all test methods)
     // -------------------------------------------------------------------------
@@ -58,22 +58,16 @@ class ActivityLogTest extends TestCase
     // Class-level setup/teardown — runs ONCE for the whole test class
     // -------------------------------------------------------------------------
 
-    public static function setUpBeforeClass(): void
+    protected function setUp(): void
     {
-        parent::setUpBeforeClass();
-
-        // Boot the Laravel application so models are available
-        $app = require __DIR__ . '/../../bootstrap/app.php';
-        $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-
-        $uid = uniqid('altst_', true);
+        parent::setUp();
 
         $user = User::create([
             'full_name'    => 'Activity Log Tester',
-            'user_name'    => substr($uid, 0, 30),
-            'email'        => substr($uid, 0, 20) . '@test.local',
+            'user_name'    => 'activity_tester',
+            'email'        => 'activity-tester@test.local',
             'password'     => bcrypt('TestPassword123!'),
-            'phone_number' => substr(preg_replace('/[^0-9]/', '', $uid), 0, 11),
+            'phone_number' => '01099999999',
         ]);
 
         static::$sharedUserId = $user->id;
@@ -82,14 +76,6 @@ class ActivityLogTest extends TestCase
         Activity::where('subject_type', User::class)
             ->where('subject_id', $user->id)
             ->delete();
-    }
-
-    public static function tearDownAfterClass(): void
-    {
-        // Force-delete the shared test user (SoftDeletes — must use forceDelete)
-        User::withTrashed()->where('id', static::$sharedUserId)->forceDelete();
-
-        parent::tearDownAfterClass();
     }
 
     // -------------------------------------------------------------------------
