@@ -300,4 +300,42 @@ class AuditFixesTest extends TestCase
         $this->assertSame($policy->id, $row->fresh()->covenant_policy_id);
         $this->assertNull($unrelated->fresh()->covenant_policy_id);
     }
+
+    // ------------------------------------------------------------ safe deletes
+
+    public function test_master_data_in_use_cannot_be_deleted(): void
+    {
+        $this->actingAs($this->admin);
+        $order = $this->order('ORD-USED');
+        [$policy, $vehicle, $driver] = $this->policyWithCar($order);
+        $link = $order->shipLineClients()->first();
+
+        $this->deleteJson('/api/vehicles/'.$vehicle->id)->assertStatus(409)->assertJsonPath('used_in.0', 'البوالص');
+        $this->deleteJson('/api/drivers/'.$driver->id)->assertStatus(409);
+        $this->deleteJson('/api/clients/'.$link->client_id)->assertStatus(409);
+        $this->deleteJson('/api/destinations/'.$link->destination_id)->assertStatus(409);
+        $this->deleteJson('/api/shipping-lines/'.$link->shipping_line_id)->assertStatus(409);
+        $this->assertSame(1, $policy->vehicleDriverAssignments()->count());
+
+        // Unused records still delete normally.
+        $this->deleteJson('/api/vehicles/'.Vehicle::create(['vehicle_number' => 'FREE-1'])->id)->assertOk();
+        $this->deleteJson('/api/clients/'.Client::create(['client_name' => 'Free'])->id)->assertOk();
+    }
+
+    public function test_deleted_users_release_their_login_details(): void
+    {
+        $user = $this->user('leaver', 'محاسب');
+        $token = $user->createToken('t')->plainTextToken;
+
+        $this->actingAs($this->admin)->deleteJson('/api/auth/users/'.$user->id)->assertOk();
+        $this->assertSoftDeleted('users', ['id' => $user->id]);
+        $this->assertSame(0, $user->tokens()->count());
+        $this->assertSame('leaver#deleted-'.$user->id, User::withTrashed()->find($user->id)->user_name);
+
+        $this->postJson('/api/auth/users', [
+            'full_name' => 'New Leaver', 'user_name' => 'leaver', 'email' => 'leaver@example.test',
+            'phone_number' => $user->phone_number, 'password' => 'password123', 'password_confirmation' => 'password123', 'role' => 'محاسب',
+        ])->assertSuccessful();
+        unset($token);
+    }
 }

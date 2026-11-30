@@ -76,6 +76,11 @@ class DestinationController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
             $destination = Destination::findOrFail($id);
+            if ($blocked = $this->refuseIfInUse([
+                'أوامر الشحن' => $destination->shipLineClients()->exists(),
+            ])) {
+                return $blocked;
+            }
             $destination->delete();
 
             return response()->json(['message' => 'Destination deleted successfully'], 200);

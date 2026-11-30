@@ -72,6 +72,12 @@ class DriversController extends Controller
                 return response()->json(['error' => 'Unauthorized'], 403);
             }
             $driver = Drivers::findOrFail($id);
+            if ($blocked = $this->refuseIfInUse([
+                'البوالص' => \App\Models\VehicleDriverAssignment::where('driver_id', $driver->id)->exists(),
+                'أوامر التشغيل' => \App\Models\OperatingOrderDriver::where('driver_id', $driver->id)->exists(),
+            ])) {
+                return $blocked;
+            }
             $driver->delete();
             return response()->json(['message' => 'Driver deleted successfully'], 200);
         } catch (\Exception $e) {

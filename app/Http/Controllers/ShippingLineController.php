@@ -73,6 +73,11 @@ class ShippingLineController extends Controller
         }
         try {
             $shippingLine = ShippingLine::findOrFail($id);
+            if ($blocked = $this->refuseIfInUse([
+                'أوامر الشحن' => $shippingLine->shipLineClients()->exists(),
+            ])) {
+                return $blocked;
+            }
             $shippingLine->delete();
             return response()->json(['message' => 'Shipping line deleted successfully'], 200);
         } catch (\Exception $e) {

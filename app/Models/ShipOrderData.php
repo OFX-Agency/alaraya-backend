@@ -28,6 +28,11 @@ class ShipOrderData extends Model
         'handel_way',
     ];
 
+    protected $casts = [
+        // Stored as DECIMAL(15,2); kept as a JSON number for the frontend.
+        'noloans' => 'float',
+    ];
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

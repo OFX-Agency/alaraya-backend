@@ -44,6 +44,9 @@ class Policy extends Model
 
     protected $casts = [
         'policy_type' => 'boolean',
+        // Stored as DECIMAL(15,2); kept as a JSON number for the frontend.
+        // Money arithmetic must go through ReceiptAccounting cents, not this float.
+        'covenant_amount' => 'float',
         'policy_aging_date' => 'string',
         'policy_loading_date' => 'string',
     ];

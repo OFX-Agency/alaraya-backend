@@ -89,6 +89,12 @@ class VehicleController extends Controller
                 return response()->json(['error' => 'Unauthorized'], 403);
             }
             $vehicle = Vehicle::findOrFail($id);
+            if ($blocked = $this->refuseIfInUse([
+                'البوالص' => \App\Models\VehicleDriverAssignment::where('vehicle_id', $vehicle->id)->exists(),
+                'أوامر التشغيل' => \App\Models\OperatingOrderVehicle::where('vehicle_id', $vehicle->id)->exists(),
+            ])) {
+                return $blocked;
+            }
             $vehicle->delete();
             return response()->json(['message' => 'Vehicle deleted successfully'], 200);
         } catch (\Exception $e) {

@@ -27,7 +27,7 @@ class AuthController extends Controller
             'user_name'     => ["{$required}", 'string', 'max:255', Rule::unique('users', 'user_name')->ignore($user?->id)],
             'email'         => ["{$required}", 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id)],
             'password'      => "{$required}|string|min:8",
-            'phone_number'  => "{$required}|string|max:20",
+            'phone_number'  => ["{$required}", 'string', 'max:20', Rule::unique('users', 'phone_number')->ignore($user?->id)],
             'role'          => ['sometimes', 'nullable', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
             // Direct (per-user) permissions, granted in addition to the role's permissions.
             'permissions'   => 'sometimes|array',
@@ -175,12 +175,25 @@ class AuthController extends Controller
             if ($user->is($request->user())) {
                 throw ValidationException::withMessages(['user' => 'لا يمكنك حذف حسابك.']);
             }
-            $user->delete();
+            DB::transaction(function () use ($user) {
+                // The user is soft-deleted so their history stays attributed to them.
+                // Their unique login details are released so the same username,
+                // email or phone can be used for a new account.
+                $suffix = '#deleted-'.$user->id;
+                $user->tokens()->delete();
+                $user->forceFill([
+                    'user_name' => mb_substr($user->user_name, 0, 200).$suffix,
+                    'email' => mb_substr($user->email, 0, 200).$suffix,
+                    'phone_number' => mb_substr($user->phone_number, 0, 200).$suffix,
+                ])->save();
+                $user->delete();
+            });
             return response()->json(['message' => 'User deleted successfully'], 200);
         } catch (ValidationException|HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to delete user', 'message' => $e->getMessage()], 500);
+            report($e);
+            return response()->json(['error' => 'Failed to delete user', 'message' => 'تعذر حذف المستخدم.'], 500);
         }
     }
 }

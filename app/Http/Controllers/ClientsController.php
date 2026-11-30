@@ -92,6 +92,12 @@ class ClientsController extends Controller
             return response()->json(['error' => 'Unauthorized'], 403);
         }
             $client = Client::findOrFail($id);
+            if ($blocked = $this->refuseIfInUse([
+                'أوامر الشحن' => $client->shipLineClients()->exists(),
+                'إيصالات الإذن' => \App\Models\OrderReceipt::where('client_id', $client->id)->exists(),
+            ])) {
+                return $blocked;
+            }
             $client->delete();
             return response()->json(['message' => 'Client deleted successfully'], 200);
         } catch (\Exception $e) {

@@ -87,6 +87,11 @@ class FactoriesController extends Controller
                 return response()->json(['error' => 'Unauthorized'], 403);
             }
             $factory = Factory::findOrFail($id);
+            if ($blocked = $this->refuseIfInUse([
+                'أوامر الشحن' => $factory->shipLineClientFactories()->exists(),
+            ])) {
+                return $blocked;
+            }
             $factory->delete();
 
             return response()->json(['message' => 'Factory deleted successfully'], 200);
