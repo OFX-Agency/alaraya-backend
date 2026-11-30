@@ -408,4 +408,32 @@ class AuditFixesTest extends TestCase
             ->assertStatus(409);
         $this->assertSame([$this->branch->id], $order->treasuries()->pluck('treasuries.id')->all());
     }
+
+    public function test_treasury_reconcile_matches_ledger_for_api_created_treasuries(): void
+    {
+        Treasury::query()->delete();
+        $this->actingAs($this->admin);
+        $mainId = $this->postJson('/api/treasuries', ['name' => 'M', 'is_main' => true, 'balance' => '300.00'])->assertCreated()->json('id');
+        $branchId = $this->postJson('/api/treasuries', ['name' => 'B', 'is_main' => false])->assertCreated()->json('id');
+        $this->postJson('/api/treasury/deposit', ['amount' => '50.25'])->assertCreated();
+        $this->postJson('/api/treasury/send', ['amount' => '100', 'receivable_id' => $branchId])->assertCreated();
+        $this->postJson('/api/treasury/deduction', ['treasury_id' => $branchId, 'amount' => '10.10', 'type' => 'اخري'])->assertCreated();
+        $this->assertEquals('250.25', Treasury::find($mainId)->balance);
+
+        $this->artisan('treasury:reconcile')->expectsOutputToContain('All treasuries match their ledger.')->assertSuccessful();
+
+        Treasury::whereKey($branchId)->update(['balance' => '1.00']);
+        $this->artisan('treasury:reconcile')->expectsOutputToContain('1 treasury balance(s) differ')->assertSuccessful();
+    }
+
+    public function test_dashboard_counts_and_scopes_recent_orders(): void
+    {
+        $this->order('ORD-DASH-1');
+        $this->order('ORD-DASH-2', $this->main);
+        $this->actingAs($this->admin)->getJson('/api/reports/dashboard')->assertOk()
+            ->assertJsonPath('shipOrders', 2)->assertJsonPath('todayShipOrdersCount', 2);
+
+        $this->actingAs($this->user('dash', 'مدير تشغيل', [$this->branch]))->getJson('/api/reports/dashboard')->assertOk()
+            ->assertJsonPath('shipOrders', 1)->assertJsonPath('todayShipOrders.0.order_number', 'ORD-DASH-1');
+    }
 }

@@ -750,28 +750,25 @@ class ReportsController extends Controller
         ], 200);
     }
 
-    public function dashboard()
+    public function dashboard(Request $request)
     {
-        $clients = Client::all()->count();
-        $vehicles = Vehicle::all()->count();
-        $drivers = Drivers::all()->count();
-        $shiplines = ShippingLine::all()->count();
-        $destinations = Destination::all()->count();
-        $opertatingOrders = OperatingOrder::all()->count();
+        // Counts are single COUNT(*) queries instead of loading whole tables.
+        $todayStart = now()->startOfDay();
+        $yesterdayStart = now()->subDay()->startOfDay();
+        $visibleOrders = fn () => ShipOrderData::query()->visibleTo($request->user());
 
-        $shipOrders = ShipOrderData::all();
-        $shipOrderCount = $shipOrders->count();
-        $todayShipOrders = $shipOrders->where('created_at', '>=', now()->startOfDay());
-        $yesterdayShipOrders = $shipOrders->where('created_at', '>=', now()->subDay()->startOfDay())->where('created_at', '<', now()->startOfDay());
+        $todayShipOrders = $visibleOrders()->where('created_at', '>=', $todayStart)->latest()->get();
+        $yesterdayShipOrders = $visibleOrders()->where('created_at', '>=', $yesterdayStart)
+            ->where('created_at', '<', $todayStart)->latest()->get();
 
         return response()->json([
-            'clients' => $clients,
-            'vehicles' => $vehicles,
-            'drivers' => $drivers,
-            'shipOrders' => $shipOrderCount,
-            'shiplines' => $shiplines,
-            'destinations' => $destinations,
-            'opertatingOrders' => $opertatingOrders,
+            'clients' => Client::count(),
+            'vehicles' => Vehicle::count(),
+            'drivers' => Drivers::count(),
+            'shipOrders' => $visibleOrders()->count(),
+            'shiplines' => ShippingLine::count(),
+            'destinations' => Destination::count(),
+            'opertatingOrders' => OperatingOrder::whereHas('shipOrderData', fn ($q) => $q->visibleTo($request->user()))->count(),
             'todayShipOrders' => $todayShipOrders,
             'yesterdayShipOrders' => $yesterdayShipOrders,
             'todayShipOrdersCount' => $todayShipOrders->count(),

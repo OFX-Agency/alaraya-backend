@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreTreasuryRequest;
 use App\Http\Requests\UpdateTreasuryRequest;
 use App\Models\Treasury;
+use App\Models\TreasuryTransactions;
 use App\Services\ReceiptAccounting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,7 @@ class TreasuryController extends Controller
     public function store(StoreTreasuryRequest $request)
     {
         $validatedData = $request->validated();
+        $validatedData['balance'] = $validatedData['balance'] ?? 0;
 
         $treasury = DB::transaction(function () use ($validatedData) {
             // Ensure only one main treasury exists
@@ -32,7 +34,20 @@ class TreasuryController extends Controller
                 Treasury::where('is_main', true)->update(['is_main' => false]);
             }
 
-            return Treasury::create($validatedData);
+            $treasury = Treasury::create($validatedData);
+
+            // Record the opening balance in the ledger so the balance can be reconciled.
+            if (ReceiptAccounting::cents($treasury->balance ?? 0) > 0) {
+                TreasuryTransactions::create([
+                    'user_id' => auth()->id(),
+                    'receivable_id' => $treasury->id,
+                    'payable_id' => $treasury->id,
+                    'amount' => $treasury->balance,
+                    'description' => 'رصيد افتتاحي',
+                ]);
+            }
+
+            return $treasury;
         });
 
         return response()->json($treasury, 201);
