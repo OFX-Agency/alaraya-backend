@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ReceiptAccounting;
 use Illuminate\Http\Request;
 use App\Models\ShipOrderData;
 use App\Models\ShipLineClient;
@@ -115,7 +116,7 @@ class ShipOrderDataController extends Controller
                 'order_number' => 'required|string|unique:ship_order_data,order_number',
                 'order_type' => 'required|in:import,export',
                 'client_requirements' => 'nullable|string',
-                'noloans' => 'nullable|integer',
+                'noloans' => 'nullable|numeric|min:0|decimal:0,2',
                 'shipping_date' => 'nullable',
                 'aging_date' => 'nullable',
                 'notes' => 'nullable|string',
@@ -159,6 +160,10 @@ class ShipOrderDataController extends Controller
                 'clearance_data.redirect_location' => 'nullable|string',
                 'treasury_id' => 'nullable|integer|exists:treasuries,id',
             ]);
+
+            if (! empty($validatedData['treasury_id'])) {
+                ReceiptAccounting::authorizeTreasury($request->user(), (int) $validatedData['treasury_id']);
+            }
 
             return DB::transaction(function () use ($validatedData) {
                 // Generate order number
@@ -265,7 +270,7 @@ class ShipOrderDataController extends Controller
                 ], 201);
             });
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to create ship order data', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to create ship order data', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -287,6 +292,7 @@ class ShipOrderDataController extends Controller
             'orderReceipts.items',
             'orderReceipts.client'
         ])->findOrFail($id);
+        ShipOrderData::authorizeVisible(auth()->user(), $shipOrderData->id);
 
         // Add 'assigned' key to containers
         foreach ($shipOrderData->shipPolicies as $policy) {
@@ -312,12 +318,13 @@ class ShipOrderDataController extends Controller
     {
         try {
             $shipOrderData = ShipOrderData::findOrFail($id);
+            ShipOrderData::authorizeVisible($request->user(), $shipOrderData->id);
 
             $validatedData = $request->validate([
                 'order_number' => 'required|string|unique:ship_order_data,order_number,' . $shipOrderData->id,
                 'order_type' => 'required|in:import,export',
                 'client_requirements' => 'nullable|string',
-                'noloans' => 'nullable|integer',
+                'noloans' => 'nullable|numeric|min:0|decimal:0,2',
                 'shipping_date' => 'nullable|date',
                 'aging_date' => 'nullable|date',
                 'notes' => 'nullable|string',
@@ -360,8 +367,19 @@ class ShipOrderDataController extends Controller
                 'treasury_id' => 'nullable|integer|exists:treasuries,id',
             ]);
 
+            if (! empty($validatedData['treasury_id'])) {
+                ReceiptAccounting::authorizeTreasury($request->user(), (int) $validatedData['treasury_id']);
+            }
+
             return DB::transaction(function () use ($validatedData, $shipOrderData) {
                 $shipOrderData = ShipOrderData::lockForUpdate()->findOrFail($shipOrderData->id);
+                // Covenants and receipts were charged to the current treasury; moving the order
+                // afterwards would send their refunds and reversals to a different treasury.
+                $currentTreasuryIds = $shipOrderData->treasuries()->pluck('treasuries.id')->map(fn ($id) => (int) $id)->all();
+                if (! empty($validatedData['treasury_id']) && $currentTreasuryIds !== [(int) $validatedData['treasury_id']]
+                    && ($shipOrderData->policies()->exists() || $shipOrderData->transportReceipt()->exists() || $shipOrderData->orderReceipts()->exists())) {
+                    return response()->json(['message' => 'لا يمكن تغيير خزنة أمر له بوالص أو إيصالات.'], 409);
+                }
                 $existingClient = $shipOrderData->shipLineClients()->first();
                 if ($existingClient && $existingClient->client_id != $validatedData['client_id']
                     && $shipOrderData->orderReceipts()->where('client_id', $existingClient->client_id)->exists()) {
@@ -606,7 +624,7 @@ class ShipOrderDataController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'error'   => 'Failed to update ship order data',
-                'message' => $e->getMessage(),
+                'message' => $this->safeError($e),
             ], 500);
         }
     }
@@ -678,7 +696,7 @@ class ShipOrderDataController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to delete ship order',
-                'message' => $e->getMessage()
+                'message' => $this->safeError($e)
             ], 500);
         }
     }

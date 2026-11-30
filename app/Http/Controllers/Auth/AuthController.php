@@ -66,7 +66,7 @@ class AuthController extends Controller
             $users = User::with('roles:id,name', 'permissions:id,name', 'treasuries')->get();
             return response()->json(['users' => $users], 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to retrieve users', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to retrieve users', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -97,7 +97,7 @@ class AuthController extends Controller
         } catch (ValidationException|HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to create user', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to create user', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -112,7 +112,7 @@ class AuthController extends Controller
             $token = $user->createToken('auth_token')->plainTextToken;
             return response()->json(['message' => 'Login successful', 'access_token' => $token, 'token_type' => 'Bearer'], 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Login failed', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Login failed', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -122,7 +122,7 @@ class AuthController extends Controller
             $request->user()->currentAccessToken()->delete();
             return response()->json(['message' => 'Logout successful'], 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Logout failed', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Logout failed', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -163,7 +163,7 @@ class AuthController extends Controller
         } catch (ValidationException|HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to update user', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to update user', 'message' => $this->safeError($e)], 500);
         }
     }
 

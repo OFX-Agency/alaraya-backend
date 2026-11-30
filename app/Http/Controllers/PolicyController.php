@@ -77,7 +77,7 @@ class PolicyController extends Controller
 
             return response()->json($policies);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to retrieve policies: ' . $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to retrieve policies: ' . $this->safeError($e)], 500);
         }
     }
 
@@ -216,6 +216,7 @@ class PolicyController extends Controller
             'vehicleDriverAssignments.shipContainers',
             'user'
         ])->findOrFail($id);
+        self::authorizeOrder(auth()->user(), $policy->ship_order_data_id);
 
         return response()->json($policy);
     }
@@ -223,6 +224,7 @@ class PolicyController extends Controller
     public function edit(string $id)
     {
         $policy = Policy::with(['shipOrderData', 'operatingOrder'])->findOrFail($id);
+        self::authorizeOrder(auth()->user(), $policy->ship_order_data_id);
         return response()->json($policy);
     }
 
@@ -265,13 +267,19 @@ class PolicyController extends Controller
         $treasury->update(['balance' => Money::decimal($balance)]);
     }
 
-    private static function authorizeOrder($user, int $shipOrderDataId): void
+    private static function authorizeOrder($user, ?int $shipOrderDataId): void
     {
-        abort_unless(
-            ShipOrderData::visibleTo($user, 'view_any policies')->whereKey($shipOrderDataId)->exists(),
-            403,
-            'ليس لديك صلاحية على هذا الأمر.'
-        );
+        ShipOrderData::authorizeVisible($user, $shipOrderDataId, 'view_any policies');
+    }
+
+    /** Load an assignment the current user may work on (through its policy's order). */
+    private static function accessibleAssignment($assignmentId): VehicleDriverAssignment
+    {
+        $assignment = VehicleDriverAssignment::with('policy')->withCount('driverExtras')->findOrFail($assignmentId);
+        abort_unless($assignment->policy, 404, 'البوليصة غير موجودة أو تم حذفها.');
+        self::authorizeOrder(auth()->user(), $assignment->policy->ship_order_data_id);
+
+        return $assignment;
     }
 
     public function update(Request $request, string $id)
@@ -534,6 +542,7 @@ class PolicyController extends Controller
 
     public function getAssignmentByShipOrderAndPolicy($shipOrderId, $policyId)
     {
+        self::authorizeOrder(auth()->user(), (int) $shipOrderId);
         $assignment = VehicleDriverAssignment::whereHas('policy', function ($query) use ($policyId) {
             $query->where('id', $policyId);
         })->whereHas('policy.shipOrderData', function ($query) use ($shipOrderId) {
@@ -567,6 +576,7 @@ class PolicyController extends Controller
                 'user'
             ]);
         }])->findOrFail($shipOrderDataId);
+        self::authorizeOrder(auth()->user(), $shipOrderData->id);
 
         return response()->json([
             'ship_order_data' => $shipOrderData,
@@ -586,6 +596,10 @@ class PolicyController extends Controller
         ]);
 
         $policy = Policy::findOrFail($policyId);
+        self::authorizeOrder($request->user(), $policy->ship_order_data_id);
+        if ($policy->settled) {
+            return response()->json(['message' => 'لا يمكن تعديل سيارات بوليصة تمت تصفيتها.'], 409);
+        }
 
         if ($policy->vehicleDriverAssignments()->exists()) {
             return response()->json([
@@ -612,7 +626,14 @@ class PolicyController extends Controller
 
     public function removeVehicleAssignment($assignmentId)
     {
-        $assignment = VehicleDriverAssignment::findOrFail($assignmentId);
+        $assignment = self::accessibleAssignment($assignmentId);
+        if ($assignment->policy->settled) {
+            return response()->json(['message' => 'لا يمكن تعديل سيارات بوليصة تمت تصفيتها.'], 409);
+        }
+        if ($assignment->driver_extras_count > 0) {
+            // Deleting the assignment would also delete these driver additions.
+            return response()->json(['message' => 'لا يمكن إزالة سيارة لها إضافات سائق مسجلة. احذف الإضافات أولاً.'], 409);
+        }
         $assignment->delete();
 
         return response()->json([
@@ -629,10 +650,18 @@ class PolicyController extends Controller
             'ship_container_ids.*' => 'required|exists:ship_containers_details,id',
         ]);
 
-        $assignment = VehicleDriverAssignment::findOrFail($assignmentId);
+        $assignment = self::accessibleAssignment($assignmentId);
 
         // Update assignment basic fields
         $assignmentData = $request->only(['vehicle_id', 'driver_id']);
+        $carChanges = isset($assignmentData['vehicle_id']) && (int) $assignmentData['vehicle_id'] !== (int) $assignment->vehicle_id;
+        $driverChanges = isset($assignmentData['driver_id']) && (int) $assignmentData['driver_id'] !== (int) $assignment->driver_id;
+        if ($assignment->policy->settled && ($carChanges || $driverChanges)) {
+            return response()->json(['message' => 'لا يمكن تعديل سيارات بوليصة تمت تصفيتها.'], 409);
+        }
+        if ($driverChanges && $assignment->driver_extras_count > 0) {
+            return response()->json(['message' => 'لا يمكن تغيير سائق له إضافات مسجلة على هذه البوليصة. احذف الإضافات أولاً.'], 409);
+        }
         if (!empty($assignmentData)) {
             $assignment->update($assignmentData);
         }
@@ -656,7 +685,7 @@ class PolicyController extends Controller
             'ship_container_ids.*' => 'required|exists:ship_containers_details,id',
         ]);
 
-        $assignment = VehicleDriverAssignment::findOrFail($assignmentId);
+        $assignment = self::accessibleAssignment($assignmentId);
         $assignment->attachShipContainers($validated['ship_container_ids']);
 
         return response()->json([
@@ -672,7 +701,7 @@ class PolicyController extends Controller
             'ship_container_ids.*' => 'required|exists:ship_containers_details,id',
         ]);
 
-        $assignment = VehicleDriverAssignment::findOrFail($assignmentId);
+        $assignment = self::accessibleAssignment($assignmentId);
         $assignment->detachShipContainers($validated['ship_container_ids']);
 
         return response()->json([

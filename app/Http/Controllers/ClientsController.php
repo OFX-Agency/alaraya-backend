@@ -51,7 +51,7 @@ class ClientsController extends Controller
                 201
             );
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to create client: '. $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to create client: '. $this->safeError($e)], 500);
         }
     }
 
@@ -76,7 +76,7 @@ class ClientsController extends Controller
                 200
             );
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to update client', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to update client', 'message' => $this->safeError($e)], 500);
         }
     }
 

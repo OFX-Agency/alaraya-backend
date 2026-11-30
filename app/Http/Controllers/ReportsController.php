@@ -84,7 +84,7 @@ class ReportsController extends Controller
                 200
             );
         } catch (\Throwable $th) {
-            return response()->json(['error' => $th->getMessage()], 500);
+            return response()->json(['error' => $this->safeError($th)], 500);
         }
     }
 
@@ -113,7 +113,7 @@ class ReportsController extends Controller
                 200
             );
         } catch (\Throwable $th) {
-            return response()->json(['error' => $th->getMessage()], 500);
+            return response()->json(['error' => $this->safeError($th)], 500);
         }
     }
 
@@ -146,7 +146,7 @@ class ReportsController extends Controller
                 200
             );
         } catch (\Throwable $th) {
-            return response()->json(['error' => $th->getMessage()], 500);
+            return response()->json(['error' => $this->safeError($th)], 500);
         }
     }
 
@@ -418,7 +418,7 @@ class ReportsController extends Controller
         } catch (\Throwable $th) {
             return response()->json([
                 'error' => 'Failed to generate client account statements',
-                'message' => $th->getMessage(),
+                'message' => $this->safeError($th),
                 'line' => $th->getLine(),
                 'file' => $th->getFile(),
             ], 500);
@@ -636,13 +636,13 @@ class ReportsController extends Controller
                 ->header('X-Total-Count', $page->total());
         } catch (\Throwable $th) {
             \Log::error('Vehicle Statement Error:', [
-                'message' => $th->getMessage(),
+                'message' => $this->safeError($th),
                 'trace' => $th->getTraceAsString()
             ]);
 
             return response()->json([
                 'error' => 'Failed to generate vehicle statement',
-                'message' => $th->getMessage()
+                'message' => $this->safeError($th)
             ], 500);
         }
     }

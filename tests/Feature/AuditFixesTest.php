@@ -338,4 +338,74 @@ class AuditFixesTest extends TestCase
         ])->assertSuccessful();
         unset($token);
     }
+
+    // ----------------------------------------------------------- access rules
+
+    public function test_records_of_other_treasuries_cannot_be_read_or_changed_by_id(): void
+    {
+        $this->actingAs($this->admin);
+        $order = $this->order('ORD-PRIVATE');
+        [$policy] = $this->policyWithCar($order);
+        $operating = OperatingOrder::where('ship_order_data_id', $order->id)->firstOrFail();
+        $assignment = $policy->vehicleDriverAssignments()->firstOrFail();
+
+        $outsider = $this->user('peeker', 'مدير تشغيل', [$this->main]);
+        $this->actingAs($outsider);
+        $this->getJson('/api/ship-order-data/'.$order->id)->assertForbidden();
+        $this->getJson('/api/operating-orders/'.$operating->id)->assertForbidden();
+        $this->getJson('/api/policies/'.$policy->id)->assertForbidden();
+        $this->deleteJson('/api/vehicle-assignments/'.$assignment->id)->assertForbidden();
+        $this->postJson('/api/reports/vehicle-statements/clearance', ['clear_ids' => [$policy->id], 'treasury_id' => $this->main->id])
+            ->assertForbidden();
+
+        // Same user, same treasury: allowed.
+        $insider = $this->user('insider', 'مدير تشغيل', [$this->branch]);
+        $this->actingAs($insider)->getJson('/api/policies/'.$policy->id)->assertOk();
+        $this->getJson('/api/ship-order-data/'.$order->id)->assertOk();
+    }
+
+    public function test_settlement_must_be_paid_from_a_treasury_the_user_belongs_to(): void
+    {
+        $this->actingAs($this->admin);
+        [$policy] = $this->policyWithCar($this->order('ORD-PAY'));
+
+        $accountant = $this->user('payer', 'محاسب', [$this->branch]);
+        $this->actingAs($accountant)
+            ->postJson('/api/reports/vehicle-statements/clearance', ['clear_ids' => [$policy->id], 'treasury_id' => $this->main->id])
+            ->assertForbidden();
+        $this->assertFalse((bool) $policy->fresh()->settled);
+        $this->assertEquals('1000.00', $this->main->fresh()->balance);
+    }
+
+    public function test_driver_additions_and_cars_are_protected(): void
+    {
+        $this->actingAs($this->admin);
+        $order = $this->order('ORD-EXTRAS');
+        [$policy] = $this->policyWithCar($order);
+        $assignment = $policy->vehicleDriverAssignments()->firstOrFail();
+        $this->postJson('/api/driver-extras', ['vehicle_driver_assignment_id' => $assignment->id,
+            'extras' => [['extra_amount' => 25, 'extra_type' => 'مبيت']]])->assertCreated();
+
+        // Removing the car would delete the additions.
+        $this->deleteJson('/api/vehicle-assignments/'.$assignment->id)->assertStatus(409);
+        $this->assertNotNull($assignment->fresh());
+
+        // After settlement, additions are frozen.
+        DB::table('policies')->where('id', $policy->id)->update(['settled' => true]);
+        $extra = DriverExtra::where('vehicle_driver_assignment_id', $assignment->id)->firstOrFail();
+        $this->putJson('/api/driver-extras/'.$extra->id, ['extra_amount' => 999])->assertStatus(409);
+        $this->deleteJson('/api/driver-extras/'.$extra->id)->assertStatus(409);
+        $this->assertEquals(25, $extra->fresh()->extra_amount);
+
+        // An order whose money was charged to a treasury cannot move to another one.
+        $link = $order->shipLineClients()->first();
+        $factory = \App\Models\Factory::create(['factory_name' => 'F', 'client_id' => $link->client_id]);
+        $this->putJson('/api/ship-order-data/'.$order->id, ['order_number' => $order->order_number, 'order_type' => 'import',
+            'client_id' => $link->client_id, 'shipping_line_id' => $link->shipping_line_id, 'destination_id' => $link->destination_id,
+            'factories' => [['factory_id' => $factory->id]], 'bookings' => [['booking_number' => 'BK-MOVE']],
+            'contact_loading_name' => 'a', 'contact_loading_number' => '1', 'contact_customs_officer_name' => 'b',
+            'contact_customs_officer_number' => '2', 'treasury_id' => $this->main->id])
+            ->assertStatus(409);
+        $this->assertSame([$this->branch->id], $order->treasuries()->pluck('treasuries.id')->all());
+    }
 }

@@ -100,7 +100,7 @@ class ActivityLogController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to retrieve activity logs',
-                'message' => $e->getMessage()
+                'message' => $this->safeError($e)
             ], 500);
         }
     }

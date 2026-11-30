@@ -6,6 +6,8 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Foundation\Validation\ValidatesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller as BaseController;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class Controller extends BaseController
 {
@@ -28,5 +30,22 @@ class Controller extends BaseController
             'message' => 'لا يمكن الحذف لأن هذا السجل مستخدم في: '.implode('، ', $used).'.',
             'used_in' => $used,
         ], 409);
+    }
+
+    /**
+     * Message for an unexpected error, safe to send to the browser.
+     *
+     * Validation and HTTP errors (403, 404, ...) are rethrown so Laravel answers
+     * with their real status and message instead of a 500. Anything else is
+     * logged; its raw message (SQL, file paths) is only shown when APP_DEBUG is on.
+     */
+    protected function safeError(\Throwable $e): string
+    {
+        if ($e instanceof ValidationException || $e instanceof HttpExceptionInterface) {
+            throw $e;
+        }
+        report($e);
+
+        return config('app.debug') ? $e->getMessage() : 'حدث خطأ غير متوقع. حاول مرة أخرى أو تواصل مع الدعم.';
     }
 }

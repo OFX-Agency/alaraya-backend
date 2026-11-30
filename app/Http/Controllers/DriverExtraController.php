@@ -12,13 +12,33 @@ use Illuminate\Support\Facades\DB;
 
 class DriverExtraController extends Controller
 {
+    /** Driver additions the user may see: those on policies of orders visible to them. */
+    private static function visibleExtras()
+    {
+        return DriverExtra::whereHas(
+            'vehicleDriverAssignment.policy.shipOrderData',
+            fn ($q) => $q->visibleTo(auth()->user(), 'view_any policies')
+        );
+    }
+
+    /** Assignment the user may work on, refusing settled (already paid) policies. */
+    private static function editableAssignment(int $assignmentId): VehicleDriverAssignment
+    {
+        $assignment = VehicleDriverAssignment::with('policy')->findOrFail($assignmentId);
+        abort_unless($assignment->policy, 404, 'البوليصة غير موجودة أو تم حذفها.');
+        \App\Models\ShipOrderData::authorizeVisible(auth()->user(), $assignment->policy->ship_order_data_id, 'view_any policies');
+        abort_if($assignment->policy->settled, 409, 'لا يمكن تعديل إضافات بوليصة تمت تصفيتها.');
+
+        return $assignment;
+    }
+
     /**
      * Display a listing of the resource.
      */
     public function index()
     {
         try {
-            $extras = DriverExtra::with(
+            $extras = self::visibleExtras()->with(
                 'vehicleDriverAssignment.vehicle',
                 'vehicleDriverAssignment.driver',
                 'vehicleDriverAssignment.policy',
@@ -27,7 +47,7 @@ class DriverExtraController extends Controller
 
             return response()->json(DriverExtraResource::collection($extras), 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to retrieve driver extras', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to retrieve driver extras', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -44,7 +64,7 @@ class DriverExtraController extends Controller
                 'extras.*.extra_type' => 'required|string|max:255',
             ]);
 
-            $checkIssue = VehicleDriverAssignment::find($validatedData['vehicle_driver_assignment_id']);
+            $checkIssue = self::editableAssignment((int) $validatedData['vehicle_driver_assignment_id']);
             if ($checkIssue->driverExtras()->exists() || $checkIssue->policy_id == null) {
                 return response()->json(['error' => '
                 تعذر إضافة ملحقات السائق، لأن هذا الإسناد يحتوي على ملحقات مسبقًا أو لا توجد بوليصة مرتبطة به
@@ -67,7 +87,7 @@ class DriverExtraController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to create driver extras',
-                'message' => $e->getMessage(),
+                'message' => $this->safeError($e),
             ], 500);
         }
     }
@@ -78,7 +98,7 @@ class DriverExtraController extends Controller
     public function show(string $id)
     {
         try {
-            $extra = DriverExtra::with(
+            $extra = self::visibleExtras()->with(
                 'vehicleDriverAssignment.vehicle',
                 'vehicleDriverAssignment.driver',
                 'vehicleDriverAssignment.policy',
@@ -87,7 +107,7 @@ class DriverExtraController extends Controller
 
             return response()->json(new DriverExtraResource($extra), 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to retrieve driver extra', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to retrieve driver extra', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -100,18 +120,22 @@ class DriverExtraController extends Controller
         abort_unless($request->user()?->hasRole('admin'), 403);
         try {
             $extra = DriverExtra::findOrFail($id);
+            self::editableAssignment((int) $extra->vehicle_driver_assignment_id);
             $validatedData = $request->validate([
                 'vehicle_driver_assignment_id' => 'sometimes|required|exists:vehicle_driver_assignments,id',
                 'extra_amount' => 'sometimes|required|numeric|min:0',
                 'extra_type' => 'sometimes|required|string|max:255',
             ]);
+            if (isset($validatedData['vehicle_driver_assignment_id'])) {
+                self::editableAssignment((int) $validatedData['vehicle_driver_assignment_id']);
+            }
             $extra->update($validatedData);
             return response()->json([
                 'message' => 'Driver extra updated successfully',
                 'data' => new DriverExtraResource($extra->load('vehicleDriverAssignment')),
             ], 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to update driver extra', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to update driver extra', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -124,12 +148,13 @@ class DriverExtraController extends Controller
         abort_unless($request->user()?->hasRole('admin'), 403);
         try {
             $extra = DriverExtra::findOrFail($id);
+            self::editableAssignment((int) $extra->vehicle_driver_assignment_id);
 
             $extra->delete();
 
             return response()->json(['message' => 'Driver extra deleted successfully'], 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to delete driver extra', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to delete driver extra', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -139,13 +164,13 @@ class DriverExtraController extends Controller
     public function getByAssignment(string $assignmentId)
     {
         try {
-            $extras = DriverExtra::where('vehicle_driver_assignment_id', $assignmentId)
+            $extras = self::visibleExtras()->where('vehicle_driver_assignment_id', $assignmentId)
                 ->with('vehicleDriverAssignment')
                 ->get();
 
             return response()->json(DriverExtraResource::collection($extras), 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to retrieve extras for assignment', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to retrieve extras for assignment', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -158,6 +183,12 @@ class DriverExtraController extends Controller
         ]);
 
         $user = auth()->user();
+        // The settlement is paid from this treasury, so the user must belong to it.
+        \App\Services\ReceiptAccounting::authorizeTreasury($user, (int) $validatedData['treasury_id']);
+        $visible = Policy::whereIn('id', $validatedData['clear_ids'])
+            ->whereHas('shipOrderData', fn ($q) => $q->visibleTo($user, 'view_any policies'))
+            ->count();
+        abort_unless($visible === count(array_unique($validatedData['clear_ids'])), 403, 'ليس لديك صلاحية على بعض هذه البوالص.');
 
         try {
             DB::beginTransaction();
@@ -262,7 +293,7 @@ class DriverExtraController extends Controller
             DB::rollBack();
             return response()->json([
                 'error' => 'Failed to settle policies',
-                'message' => $e->getMessage()
+                'message' => $this->safeError($e)
             ], 500);
         }
     }

@@ -63,6 +63,16 @@ class ShipOrderData extends Model
         return $query->whereHas('treasuries', fn (Builder $q) => $q->whereIn('treasuries.id', $user->treasuries()->pluck('treasuries.id')));
     }
 
+    /** Stop with 403 unless the user may see this order (see scopeVisibleTo). */
+    public static function authorizeVisible(?User $user, ?int $id, string $permission = 'view_any ship_order_data'): void
+    {
+        abort_unless(
+            $id !== null && static::query()->visibleTo($user, $permission)->whereKey($id)->exists(),
+            403,
+            'ليس لديك صلاحية على هذا الأمر.'
+        );
+    }
+
     public function treasuries()
     {
         return $this->belongsToMany(

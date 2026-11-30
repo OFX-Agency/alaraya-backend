@@ -16,7 +16,7 @@ class VehicleController extends Controller
             $vehicles = Vehicle::all();
             return response()->json($vehicles, 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to retrieve vehicles', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to retrieve vehicles', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -43,7 +43,7 @@ class VehicleController extends Controller
                 201
             );
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to create vehicle', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to create vehicle', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -74,7 +74,7 @@ class VehicleController extends Controller
                 200
             );
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to update vehicle', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to update vehicle', 'message' => $this->safeError($e)], 500);
         }
     }
 
@@ -98,7 +98,7 @@ class VehicleController extends Controller
             $vehicle->delete();
             return response()->json(['message' => 'Vehicle deleted successfully'], 200);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to delete vehicle', 'message' => $e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to delete vehicle', 'message' => $this->safeError($e)], 500);
         }
     }
 }

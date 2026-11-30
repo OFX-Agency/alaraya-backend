@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\OperatingOrder;
+use App\Models\ShipOrderData;
 use App\Models\OperatingOrderVehicle;
 use App\Models\OperatingOrderDriver;
 use App\Models\TorrentContainer;
@@ -76,7 +77,7 @@ class OperatingOrderController extends Controller
 
             return response()->json($orders);
         } catch (\Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 500);
+            return response()->json(['error' => $this->safeError($e)], 500);
         }
     }
 
@@ -125,6 +126,8 @@ class OperatingOrderController extends Controller
                 'torrent_containers.*.container_id' => 'required|exists:ship_containers_details,id',
                 'torrent_containers.*.torrent_number' => 'required|string',
             ]);
+
+            ShipOrderData::authorizeVisible($request->user(), (int) $validatedData['ship_order_data_id'], 'view_any operation_orders');
 
             // Operating Order Image
             if ($request->hasFile('operating_order_image')) {
@@ -209,7 +212,7 @@ class OperatingOrderController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to create operating order',
-                'message' => $e->getMessage()
+                'message' => $this->safeError($e)
             ], 500);
         }
     }
@@ -229,6 +232,7 @@ class OperatingOrderController extends Controller
             'vehicles.vehicle',
             'torrentContainers.container',
         ])->findOrFail($operating_order);
+        ShipOrderData::authorizeVisible(auth()->user(), $order->ship_order_data_id, 'view_any operation_orders');
 
         return response()->json($order);
     }
@@ -240,6 +244,7 @@ class OperatingOrderController extends Controller
     {
         try {
             $order = OperatingOrder::findOrFail($operating_order);
+            ShipOrderData::authorizeVisible($request->user(), $order->ship_order_data_id, 'view_any operation_orders');
 
             $validatedData = $request->validate([
                 // Operating Order Data
@@ -358,7 +363,7 @@ class OperatingOrderController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to update operating order',
-                'message' => $e->getMessage()
+                'message' => $this->safeError($e)
             ], 500);
         }
     }
@@ -390,7 +395,7 @@ class OperatingOrderController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to delete operating order',
-                'message' => $e->getMessage()
+                'message' => $this->safeError($e)
             ], 500);
         }
     }
