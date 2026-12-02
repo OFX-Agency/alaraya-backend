@@ -115,6 +115,7 @@ class NumberRaceTest extends TestCase
     public function test_counters_start_after_numbers_already_in_use(): void
     {
         $this->rawOrder('ORD-2026-01-01-0041');
+        $this->rawOrder('ORD-2025-12345678'); // hand-typed, not the system format: ignored
         $payload = $this->policyPayload();
         DB::table('policies')->insert(['policy_number' => 'BL-00077', 'ship_order_data_id' => $payload['ship_order_data_id'],
             'operating_order_id' => $payload['operating_order_id'], 'policy_type' => false, 'deleted_at' => now()]);

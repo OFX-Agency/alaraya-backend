@@ -23,8 +23,10 @@ return new class extends Migration
             });
         }
 
-        $this->startAt('ship_order', $this->highestSuffix('ship_order_data', 'order_number', 'ORD-%'));
-        $this->startAt('policy', $this->highestSuffix('policies', 'policy_number', 'BL-%'));
+        // Only numbers in the exact system format count, so one hand-typed value
+        // (e.g. ORD-2025-12345678) cannot push a counter into the millions.
+        $this->startAt('ship_order', $this->highestSuffix('ship_order_data', 'order_number', 'ORD-%', '/^ORD-\d{4}-\d{2}-\d{2}-(\d{4,6})$/'));
+        $this->startAt('policy', $this->highestSuffix('policies', 'policy_number', 'BL-%', '/^BL-(\d{5,6})$/'));
     }
 
     public function down(): void
@@ -32,13 +34,14 @@ return new class extends Migration
         Schema::dropIfExists('number_sequences');
     }
 
-    /** Highest number after the last "-" among values with the given prefix (deleted bills included). */
-    private function highestSuffix(string $table, string $column, string $like): int
+    /** Highest sequence among values matching the system format (deleted bills included). */
+    private function highestSuffix(string $table, string $column, string $like, string $pattern): int
     {
         $max = 0;
         foreach (DB::table($table)->where($column, 'like', $like)->select($column)->cursor() as $row) {
-            $value = (string) $row->{$column};
-            $max = max($max, (int) substr($value, strrpos($value, '-') + 1));
+            if (preg_match($pattern, (string) $row->{$column}, $match)) {
+                $max = max($max, (int) $match[1]);
+            }
         }
 
         return $max;
