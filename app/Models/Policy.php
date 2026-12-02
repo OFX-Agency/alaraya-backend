@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\NumberSequence;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -78,18 +79,23 @@ class Policy extends Model
         return $this->hasOne(VehicleDriverAssignment::class);
     }
 
+    /** The bill number shown before saving. Nothing is reserved until the bill is saved. */
     public static function generatePolicyNumber()
     {
-        // Include deleted policies so a deleted policy's number is never reused (it stays unique).
-        $lastPolicy = static::withTrashed()->lockForUpdate()
-            ->orderByDesc('id')
-            ->first();
+        return sprintf('BL-%05d', NumberSequence::peek('policy'));
+    }
 
-        $nextNumber = $lastPolicy
-            ? ((int) substr($lastPolicy->policy_number, strrpos($lastPolicy->policy_number, '-') + 1)) + 1
-            : 1;
+    /**
+     * Takes the next bill number from the shared counter (safe when several people save
+     * at once). Numbers of deleted bills are never reused; used numbers are skipped.
+     */
+    public static function nextPolicyNumber(): string
+    {
+        do {
+            $number = sprintf('BL-%05d', NumberSequence::next('policy')); // BL-00001, BL-00002, ...
+        } while (static::withTrashed()->where('policy_number', $number)->exists());
 
-        return sprintf("BL-%05d", $nextNumber); // BL-00001, BL-00002, ... BL-99999
+        return $number;
     }
 
     public static function boot()
@@ -98,7 +104,7 @@ class Policy extends Model
 
         static::creating(function ($policy) {
             if (empty($policy->policy_number)) {
-                $policy->policy_number = self::generatePolicyNumber();
+                $policy->policy_number = self::nextPolicyNumber();
             }
         });
     }

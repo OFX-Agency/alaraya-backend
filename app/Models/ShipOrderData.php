@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\NumberSequence;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -61,6 +62,36 @@ class ShipOrderData extends Model
         }
 
         return $query->whereHas('treasuries', fn (Builder $q) => $q->whereIn('treasuries.id', $user->treasuries()->pluck('treasuries.id')));
+    }
+
+    /** Format of numbers the system hands out, e.g. ORD-2026-12-02-0042. */
+    public const AUTO_NUMBER_PATTERN = '/^ORD-\d{4}-\d{2}-\d{2}-\d{4,}$/';
+
+    private static function formatOrderNumber(int $sequence): string
+    {
+        $today = now();
+
+        return sprintf('ORD-%d-%02d-%02d-%04d', $today->year, $today->month, $today->day, $sequence);
+    }
+
+    /**
+     * Takes the next order number from the shared counter (safe when several people
+     * save at once) and skips any number already used, e.g. by imported data.
+     * The counter continues across days; it is not reset daily.
+     */
+    public static function nextOrderNumber(): string
+    {
+        do {
+            $number = self::formatOrderNumber(NumberSequence::next('ship_order'));
+        } while (static::where('order_number', $number)->exists());
+
+        return $number;
+    }
+
+    /** The number shown on the new-order form. Nothing is reserved until the order is saved. */
+    public static function suggestedOrderNumber(): string
+    {
+        return self::formatOrderNumber(NumberSequence::peek('ship_order'));
     }
 
     /** Stop with 403 unless the user may see this order (see scopeVisibleTo). */

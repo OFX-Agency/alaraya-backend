@@ -8,6 +8,7 @@ use App\Models\VehicleDriverAssignment;
 use App\Models\TreasuryDeduction;
 use App\Models\TransportReceipt;
 use App\Services\ReceiptAccounting as Money;
+use App\Support\UniqueNumber;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -128,7 +129,9 @@ class PolicyController extends Controller
 
 
             $policyData['user_id'] = auth()->id(); // Assuming you want to associate the policy with the authenticated user
-            $policy = Policy::create($policyData);
+            // The bill number is generated on save; retry with a fresh one if another bill
+            // saved at the same moment took it.
+            $policy = UniqueNumber::retry('policy_number', fn () => Policy::create($policyData));
             $treasury = $shipOrderData->treasuries()->lockForUpdate()->first();
 
             if ($treasury) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\ReceiptAccounting;
+use App\Support\UniqueNumber;
 use Illuminate\Http\Request;
 use App\Models\ShipOrderData;
 use App\Models\ShipLineClient;
@@ -80,29 +81,8 @@ class ShipOrderDataController extends Controller
     */
     public function generateOrderNumber()
     {
-        $year = now()->year;
-        $month = now()->month;
-        $day = now()->day;
-
-        return DB::transaction(function () use ($year, $month, $day) {
-
-            // Lock latest row overall (prevents duplicates)
-            $lastOrder = ShipOrderData::lockForUpdate()
-                ->orderByDesc('id')
-                ->first();
-
-            $nextNumber = $lastOrder
-                ? ((int) substr($lastOrder->order_number, -4)) + 1
-                : 1;
-
-            return sprintf(
-                'ORD-%d-%02d-%02d-%04d',
-                $year,
-                $month,
-                $day,
-                $nextNumber
-            );
-        });
+        // A suggestion for the form. The number is confirmed when the order is saved.
+        return ShipOrderData::suggestedOrderNumber();
     }
 
     /**
@@ -111,9 +91,15 @@ class ShipOrderDataController extends Controller
     public function store(Request $request)
     {
         try {
+            // A number in the system's format is always taken from the shared counter when the
+            // order is saved (it usually equals the suggestion shown on the form). A number
+            // typed by hand is kept and must be unique.
+            $autoNumber = is_string($request->input('order_number'))
+                && preg_match(ShipOrderData::AUTO_NUMBER_PATTERN, $request->input('order_number')) === 1;
+
             $validatedData = $request->validate([
                 // Ship Order Data
-                'order_number' => 'required|string|unique:ship_order_data,order_number',
+                'order_number' => $autoNumber ? 'required|string' : 'required|string|unique:ship_order_data,order_number',
                 'order_type' => 'required|in:import,export',
                 'client_requirements' => 'nullable|string',
                 'noloans' => 'nullable|numeric|min:0|decimal:0,2',
@@ -165,23 +151,27 @@ class ShipOrderDataController extends Controller
                 ReceiptAccounting::authorizeTreasury($request->user(), (int) $validatedData['treasury_id']);
             }
 
-            return DB::transaction(function () use ($validatedData) {
-                // Generate order number
-                // $orderNumber = $this->generateOrderNumber();
-                // Create Ship Order Data
-                $shipOrderData = ShipOrderData::create([
-                    'order_number' => $validatedData['order_number'],
-                    'order_type' => $validatedData['order_type'],
-                    'client_requirements' => $validatedData['client_requirements'] ?? null,
-                    'noloans' => $validatedData['noloans'] ?? 0,
-                    'shipping_date' => $validatedData['shipping_date'] ?? null,
-                    'aging_date' => $validatedData['aging_date'] ?? null,
-                    'notes' => $validatedData['notes'] ?? null,
-                    'containers_type' => $validatedData['containers_type'] ?? null,
-                    'containers_number' => $validatedData['containers_number'] ?? null,
-                    'loading_way' => $validatedData['loading_way'] ?? null,
-                    'transfers_count' => $validatedData['transfers_count'] ?? 1,
-                ]);
+            return DB::transaction(function () use ($validatedData, $autoNumber) {
+                $orderNumber = $validatedData['order_number'];
+                $shipOrderData = UniqueNumber::retry('order_number', function () use (&$orderNumber, $autoNumber, $validatedData) {
+                    if ($autoNumber) {
+                        $orderNumber = ShipOrderData::nextOrderNumber();
+                    }
+
+                    return ShipOrderData::create([
+                        'order_number' => $orderNumber,
+                        'order_type' => $validatedData['order_type'],
+                        'client_requirements' => $validatedData['client_requirements'] ?? null,
+                        'noloans' => $validatedData['noloans'] ?? 0,
+                        'shipping_date' => $validatedData['shipping_date'] ?? null,
+                        'aging_date' => $validatedData['aging_date'] ?? null,
+                        'notes' => $validatedData['notes'] ?? null,
+                        'containers_type' => $validatedData['containers_type'] ?? null,
+                        'containers_number' => $validatedData['containers_number'] ?? null,
+                        'loading_way' => $validatedData['loading_way'] ?? null,
+                        'transfers_count' => $validatedData['transfers_count'] ?? 1,
+                    ]);
+                }, $autoNumber ? 5 : 1);
 
                 $shipOrderData->treasuries()->sync($validatedData['treasury_id']);
                 // Create Ship Line Client
@@ -209,7 +199,7 @@ class ShipOrderDataController extends Controller
                         ]);
 
                         // Create containers for this policy
-                        foreach ($policyData['containers'] as $containerData) {
+                        foreach ($policyData['containers'] ?? [] as $containerData) {
                             ShipContainersDetail::create([
                                 'policy_id' => $policy->id,
                                 'container_number' => $containerData['container_number'],
@@ -227,7 +217,7 @@ class ShipOrderDataController extends Controller
                         ]);
 
                         // Create containers for this booking
-                        foreach ($bookingData['containers'] as $containerData) {
+                        foreach ($bookingData['containers'] ?? [] as $containerData) {
                             ShipContainersDetail::create([
                                 'booking_id' => $booking->id,
                                 'container_number' => $containerData['container_number'],
@@ -257,6 +247,8 @@ class ShipOrderDataController extends Controller
 
                 return response()->json([
                     'message' => 'Ship order data created successfully',
+                    // True when someone saved first, so this order got a different number than the form showed.
+                    'order_number_changed' => $orderNumber !== $validatedData['order_number'],
                     'data' => $shipOrderData->load([
                         'shipLineClients.client',
                         'shipLineClients.shippingLine',
@@ -268,7 +260,7 @@ class ShipOrderDataController extends Controller
                         'shipContactData'
                     ])
                 ], 201);
-            });
+            }, 3); // retry the whole save if MySQL reports a deadlock
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to create ship order data', 'message' => $this->safeError($e)], 500);
         }
@@ -478,7 +470,7 @@ class ShipOrderDataController extends Controller
                         if (isset($policyData['containers'])) {
                             $incomingContainerIds = [];
 
-                            foreach ($policyData['containers'] as $containerData) {
+                            foreach ($policyData['containers'] ?? [] as $containerData) {
                                 if (!empty($containerData['id'])) {
                                     ShipContainersDetail::where('id', $containerData['id'])
                                         ->where('policy_id', $policy->id)
@@ -547,7 +539,7 @@ class ShipOrderDataController extends Controller
                         if (isset($bookingData['containers'])) {
                             $incomingContainerIds = [];
 
-                            foreach ($bookingData['containers'] as $containerData) {
+                            foreach ($bookingData['containers'] ?? [] as $containerData) {
                                 if (!empty($containerData['id'])) {
                                     ShipContainersDetail::where('id', $containerData['id'])
                                         ->where('booking_id', $booking->id)
