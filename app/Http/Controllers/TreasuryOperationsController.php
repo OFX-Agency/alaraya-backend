@@ -43,14 +43,14 @@ class TreasuryOperationsController extends Controller
         };
     }
 
-    /** Admin, or the given permission plus membership of the treasury. */
-    private static function authorizePermission($user, string $permission, int $treasuryId): void
+    /**
+     * Admin, or a user explicitly granted the permission. Deposits and transfers
+     * always use the main treasury, so the permission itself is the access rule
+     * (it matches what the screen shows); membership of the main treasury is not required.
+     */
+    private static function authorizePermission($user, string $permission): void
     {
-        if ($user->hasRole('admin')) {
-            return;
-        }
-        abort_unless($user->can($permission), 403, 'ليس لديك صلاحية لتنفيذ هذه العملية.');
-        Money::authorizeTreasury($user, $treasuryId);
+        abort_unless($user->hasRole('admin') || $user->can($permission), 403, 'ليس لديك صلاحية لتنفيذ هذه العملية.');
     }
 
     /**
@@ -65,7 +65,7 @@ class TreasuryOperationsController extends Controller
 
         return DB::transaction(function () use ($request) {
             $mainTreasury = Treasury::where('is_main', true)->lockForUpdate()->firstOrFail();
-            self::authorizePermission($request->user(), 'deposit treasury', $mainTreasury->id);
+            self::authorizePermission($request->user(), 'deposit treasury');
 
             $cents = Money::cents($request->input('amount'));
             $transaction = TreasuryTransactions::create([
@@ -95,7 +95,7 @@ class TreasuryOperationsController extends Controller
 
         return DB::transaction(function () use ($validatedData, $request) {
             $mainTreasury = Treasury::where('is_main', true)->lockForUpdate()->firstOrFail();
-            self::authorizePermission($request->user(), 'transfer treasury', $mainTreasury->id);
+            self::authorizePermission($request->user(), 'transfer treasury');
 
             if ((int) $validatedData['receivable_id'] === $mainTreasury->id) {
                 return response()->json(['error' => 'Cannot transfer to the main treasury'], 400);

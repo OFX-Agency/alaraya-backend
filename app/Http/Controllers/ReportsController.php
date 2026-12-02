@@ -689,6 +689,22 @@ class ReportsController extends Controller
             throw ValidationException::withMessages(['body' => 'حدد رقم الإذن أو العميل قبل مشاركة التقرير.']);
         }
 
+        // Single-order reports are pinned to exactly one order the sender can see, so a
+        // partial search (e.g. "0002") can never share several orders at once.
+        if (in_array($validated['type'], ['vehicle_report', 'torrents_report', 'loading_withdrawal_report'], true)) {
+            $number = (string) ($body['number'] ?? '');
+            $matches = $validated['type'] === 'loading_withdrawal_report'
+                ? ShipOrderData::visibleTo($request->user())->where('order_number', 'LIKE', "%{$number}%")
+                : $this->shipOrdersMatching($number);
+            $orderNumbers = $matches->limit(2)->pluck('order_number');
+            if ($orderNumbers->count() !== 1) {
+                throw ValidationException::withMessages(['body' => $orderNumbers->isEmpty()
+                    ? 'لا يوجد أمر مطابق لهذا الرقم.'
+                    : 'هذا الرقم يطابق أكثر من أمر. أدخل رقم الإذن أو البوكنج أو البوليصة كاملاً.']);
+            }
+            $body['number'] = $orderNumbers->first();
+        }
+
         $link = ShareLink::create([
             'serial_number' => ShareLink::generateSerialNumber(),
             'user_id' => $request->user()->id,

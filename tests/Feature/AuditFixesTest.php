@@ -93,8 +93,8 @@ class AuditFixesTest extends TestCase
         // ...but cannot deposit into the main treasury without the permission.
         $this->postJson('/api/treasury/deposit', ['amount' => 10])->assertForbidden();
 
-        // Account managers assigned to the main treasury keep deposit/transfer.
-        $manager = $this->user('manager', 'مدير حسابات', [$this->main]);
+        // Account managers keep deposit/transfer through the permission alone.
+        $manager = $this->user('manager', 'مدير حسابات');
         $this->actingAs($manager);
         $this->postJson('/api/treasury/deposit', ['amount' => '100.10'])->assertCreated();
         $this->postJson('/api/treasury/send', ['amount' => '50.05', 'receivable_id' => $this->branch->id])->assertCreated();
@@ -154,6 +154,13 @@ class AuditFixesTest extends TestCase
             ->assertOk()->json('serial');
 
         $this->assertSame(['number' => 'ORD-2026-11-30-0002'], ShareLink::where('serial_number', $serial)->first()->payload());
+
+        // A partial number matching two orders is refused; a unique one is pinned to the full number.
+        $this->postJson('/api/reports/generate-share-link', ['type' => 'vehicle_report', 'body' => ['number' => '2026-11-30']])
+            ->assertUnprocessable();
+        $pinned = $this->postJson('/api/reports/generate-share-link', ['type' => 'torrents_report', 'body' => ['number' => '0001']])
+            ->assertOk()->json('serial');
+        $this->assertSame('ORD-2026-11-30-0001', ShareLink::where('serial_number', $pinned)->first()->payload()['number']);
         $orders = $this->getJson('/api/reports/share-links/'.$serial)->assertOk()->json('data.ship_orders_data');
         $this->assertCount(1, $orders);
         $this->assertSame('ORD-2026-11-30-0002', $orders[0]['order_number']);
@@ -168,9 +175,16 @@ class AuditFixesTest extends TestCase
 
         // A user outside the order's treasury cannot share it.
         $this->order('ORD-SECRET', $this->main);
-        $serial = $this->actingAs($this->user('outsider', 'مندوب تشغيل', [$this->branch]))
+        $outsider = $this->user('outsider', 'مندوب تشغيل', [$this->branch]);
+        $this->actingAs($outsider)
+            ->postJson('/api/reports/generate-share-link', ['type' => 'vehicle_report', 'body' => ['number' => 'ORD-SECRET']])
+            ->assertUnprocessable();
+
+        // A link whose sender later lost access to the order stops showing it.
+        $serial = $this->actingAs($this->admin)
             ->postJson('/api/reports/generate-share-link', ['type' => 'vehicle_report', 'body' => ['number' => 'ORD-SECRET']])
             ->assertOk()->json('serial');
+        ShareLink::where('serial_number', $serial)->update(['user_id' => $outsider->id]);
         $this->getJson('/api/reports/share-links/'.$serial)->assertNotFound();
     }
 
