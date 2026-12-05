@@ -24,9 +24,10 @@ class ReceiptAccounting
         return ($cents < 0 ? '-' : '').intdiv(abs($cents), 100).'.'.str_pad((string) (abs($cents) % 100), 2, '0', STR_PAD_LEFT);
     }
 
+    /** Stop with 403 unless the user may move money in this treasury (TreasuryPolicy::use). */
     public static function authorizeTreasury($user, int $treasuryId): void
     {
-        abort_unless($user->hasRole('admin') || $user->treasuries()->where('treasuries.id', $treasuryId)->exists(), 403);
+        \App\Support\Access::authorize($user, 'use', [Treasury::class, $treasuryId]);
     }
 
     // Caller owns the transaction. All receipt flows lock order, then receipt/policy, then treasury.

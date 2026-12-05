@@ -4,63 +4,37 @@ namespace App\Policies;
 
 use App\Models\Treasury;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 
+/**
+ * Treasury access. Money is moved only from treasuries the user belongs to;
+ * "view_any treasury" lets a user look at any treasury; managing treasuries is admin only.
+ * Deposits and transfers are permission-based (TreasuryOperationsController).
+ */
 class TreasuryPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
-    public function viewAny(User $user): bool
+    /** Pay from / charge to this treasury: admin or member. Takes the id so no model load is needed. */
+    public function use(User $user, int $treasuryId): bool
     {
-        //
+        return $user->hasRole('admin') || $user->treasuries()->where('treasuries.id', $treasuryId)->exists();
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, Treasury $treasury): bool
     {
-        //
+        return $user->can('view_any treasury') || $this->use($user, $treasury->id);
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
-        //
+        return $user->hasRole('admin');
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Treasury $treasury): bool
     {
-        //
+        return $user->hasRole('admin');
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
     public function delete(User $user, Treasury $treasury): bool
     {
-        //
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, Treasury $treasury): bool
-    {
-        //
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, Treasury $treasury): bool
-    {
-        //
+        return $user->hasRole('admin');
     }
 }

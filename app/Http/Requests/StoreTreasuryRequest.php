@@ -8,7 +8,7 @@ class StoreTreasuryRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user()?->hasRole('admin');
+        return (bool) $this->user()?->can('create', \App\Models\Treasury::class);
     }
 
     /**

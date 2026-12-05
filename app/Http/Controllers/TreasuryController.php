@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateTreasuryRequest;
 use App\Models\Treasury;
 use App\Models\TreasuryTransactions;
 use App\Services\ReceiptAccounting;
+use App\Support\Access;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -58,10 +59,7 @@ class TreasuryController extends Controller
      */
     public function show(Request $request, Treasury $treasury)
     {
-        $user = $request->user();
-        if (! $user->can('view_any treasury')) {
-            ReceiptAccounting::authorizeTreasury($user, $treasury->id);
-        }
+        Access::authorize($request->user(), 'view', [$treasury]);
 
         // The latest shift is always included, so the open/closed status does not depend on the dates shown.
         $treasury->setRelation('lastShift', $treasury->shiftHandles()->with('user')->latest('id')->first());
@@ -125,7 +123,7 @@ class TreasuryController extends Controller
      */
     public function destroy(Request $request, Treasury $treasury)
     {
-        abort_unless($request->user()->hasRole('admin'), 403);
+        Access::authorize($request->user(), 'delete', [$treasury]);
 
         if ($treasury->hasLedgerHistory()) {
             return response()->json([

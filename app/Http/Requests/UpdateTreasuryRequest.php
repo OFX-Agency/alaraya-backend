@@ -8,7 +8,7 @@ class UpdateTreasuryRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user()?->hasRole('admin');
+        return (bool) $this->user()?->can('update', $this->route('treasury'));
     }
 
     /**

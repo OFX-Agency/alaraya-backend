@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\ReceiptAccounting;
+use App\Support\Access;
 use App\Support\UniqueNumber;
 use App\Http\Requests\StoreShipOrderDataRequest;
 use App\Http\Requests\UpdateShipOrderDataRequest;
@@ -535,16 +536,12 @@ class ShipOrderDataController extends Controller
         $user = auth()->user();
         try {
 
-            // Admin, or a role/user holding "delete ship_order_data" (granted to مدير حسابات).
-            if (!($user->hasRole('admin') || $user->can('delete ship_order_data'))) {
-                return response()->json(['error' => 'Unauthorized'], 403);
+            $shipOrderData = ShipOrderData::find($id);
+            if (! $shipOrderData) {
+                return response()->json(['message' => 'الأمر غير موجود أو تم حذفه بالفعل.'], 404);
             }
-            $shipOrderData = ShipOrderData::findOrFail($id);
-            // Non-admins may only delete orders they can see (same treasury scoping as the list).
-            if (!$user->hasRole('admin') && !$user->can('view_any ship_order_data')
-                && !$shipOrderData->treasuries()->whereIn('treasuries.id', $user->treasuries()->pluck('treasuries.id'))->exists()) {
-                return response()->json(['error' => 'Unauthorized'], 403);
-            }
+            // Admin, or "delete ship_order_data" (مدير حسابات) on an order the user can see.
+            Access::authorize($user, 'delete', [$shipOrderData]);
             if ($shipOrderData->orderReceipts()->exists() || $shipOrderData->transportReceipt()->exists()) {
                 return response()->json(['message' => 'Orders with receipt history cannot be deleted.'], 409);
             }

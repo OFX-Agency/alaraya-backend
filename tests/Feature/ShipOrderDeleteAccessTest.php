@@ -76,6 +76,44 @@ class ShipOrderDeleteAccessTest extends TestCase
         $this->assertNotNull(ShipOrderData::find($order->id));
     }
 
+    public function test_delete_denials_explain_why_and_unknown_orders_are_404(): void
+    {
+        $order = $this->order('ORD-WHY');
+
+        // No delete permission: Arabic reason (read by the frontend's error helper).
+        $this->actingAs($this->user('why-acc', 'محاسب'))->deleteJson('/api/ship-order-data/'.$order->id)
+            ->assertForbidden()->assertJsonPath('message', 'ليس لديك صلاحية لحذف الأوامر.');
+        // Permission, but the order belongs to another treasury.
+        $this->actingAs($this->user('why-mgr', 'مدير حسابات', false))->deleteJson('/api/ship-order-data/'.$order->id)
+            ->assertForbidden()->assertJsonPath('message', 'ليس لديك صلاحية على هذا الأمر.');
+        $this->deleteJson('/api/ship-order-data/999999')->assertNotFound();
+        $this->assertNotNull($order->fresh());
+    }
+
+    public function test_policies_are_registered_for_orders_and_treasuries(): void
+    {
+        $order = $this->order('ORD-GATE');
+        $member = $this->user('gate-member', 'محاسب');
+        $outsider = $this->user('gate-outsider', 'محاسب', false);
+        $other = Treasury::create(['name' => 'Other', 'balance' => '0.00']);
+
+        $this->assertTrue(\Gate::forUser($member)->allows('view', $order));
+        $this->assertFalse(\Gate::forUser($outsider)->allows('view', $order));
+        $this->assertTrue(\Gate::forUser($member)->allows('use', [Treasury::class, $this->treasury->id]));
+        $this->assertFalse(\Gate::forUser($member)->allows('use', [Treasury::class, $other->id]));
+        $this->assertFalse(\Gate::forUser($member)->allows('delete', $this->treasury));
+
+        // Money from a treasury the user is not in: an HTTP 403 (not an AuthorizationException,
+        // which the controllers' catch blocks would turn into a 500) with a readable message.
+        try {
+            \App\Services\ReceiptAccounting::authorizeTreasury($member, $other->id);
+            $this->fail('Expected 403');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            $this->assertSame(403, $e->getStatusCode());
+            $this->assertSame('ليس لديك صلاحية لتنفيذ هذه العملية.', $e->getMessage());
+        }
+    }
+
     public function test_receipt_history_still_blocks_deletion_for_account_managers(): void
     {
         $order = $this->order('ORD-R');

@@ -94,14 +94,12 @@ class ShipOrderData extends Model
         return self::formatOrderNumber(NumberSequence::peek('ship_order'));
     }
 
-    /** Stop with 403 unless the user may see this order (see scopeVisibleTo). */
+    /** Stop with 403 unless the user may see this order (ShipOrderDataPolicy::view). */
     public static function authorizeVisible(?User $user, ?int $id, string $permission = 'view_any ship_order_data'): void
     {
-        abort_unless(
-            $id !== null && static::query()->visibleTo($user, $permission)->whereKey($id)->exists(),
-            403,
-            'ليس لديك صلاحية على هذا الأمر.'
-        );
+        $order = $id === null ? null : static::find($id);
+        abort_unless($order, 403, \App\Policies\ShipOrderDataPolicy::DENIED);
+        \App\Support\Access::authorize($user, 'view', [$order, $permission]);
     }
 
     public function treasuries()
