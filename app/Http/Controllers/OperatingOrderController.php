@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreOperatingOrderRequest;
+use App\Http\Requests\UpdateOperatingOrderRequest;
 use Illuminate\Http\Request;
 use App\Models\OperatingOrder;
 use App\Models\ShipOrderData;
@@ -92,40 +94,10 @@ class OperatingOrderController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function store(StoreOperatingOrderRequest $request)
     {
         try {
-            $validatedData = $request->validate([
-                // Operating Order Data
-                'ship_order_data_id' => 'required|exists:ship_order_data,id',
-                'is_operating_order' => 'required|boolean',
-                'cause_note' => 'nullable|string',
-                'operating_order_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-                'operating_order_location' => 'nullable|string',
-                'operating_order_mail_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-
-                // Torrents Data
-                'is_torrents' => 'nullable|boolean',
-                'torrents_cause_note' => 'nullable|string',
-                'torrents_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-                'pull_torrents_date' => 'nullable|date',
-                'load_torrents_date' => 'nullable|date',
-
-                // Release and Assignment Data
-                'release_and_assignment_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-                'release_and_assignment_requirements' => 'nullable|string',
-
-                // Vehicles and Drivers Data
-                'driver_ids' => 'nullable|array',
-                'driver_ids.*' => 'exists:drivers,id',
-                'vehicle_ids' => 'nullable|array',
-                'vehicle_ids.*' => 'exists:vehicles,id',
-
-                // Torrent Containers Data
-                'torrent_containers' => 'nullable|array',
-                'torrent_containers.*.container_id' => 'required|exists:ship_containers_details,id',
-                'torrent_containers.*.torrent_number' => 'required|string',
-            ]);
+            $validatedData = $request->validated();
 
             ShipOrderData::authorizeVisible($request->user(), (int) $validatedData['ship_order_data_id'], 'view_any operation_orders');
 
@@ -253,43 +225,13 @@ class OperatingOrderController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, $operating_order)
+    public function update(UpdateOperatingOrderRequest $request, $operating_order)
     {
         try {
-            $order = OperatingOrder::findOrFail($operating_order);
-            ShipOrderData::authorizeVisible($request->user(), $order->ship_order_data_id, 'view_any operation_orders');
+            // Found and access-checked by the request before validation.
+            $order = $request->operatingOrder();
 
-            $validatedData = $request->validate([
-                // Operating Order Data
-                'is_operating_order' => 'sometimes|boolean',
-                'cause_note' => 'nullable|string',
-                'operating_order_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-                'operating_order_location' => 'nullable|string',
-                'operating_order_mail_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-
-                // Torrents Data
-                'is_torrents' => 'sometimes|boolean',
-                'torrents_cause_note' => 'nullable|string',
-                'torrents_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-                'pull_torrents_date' => 'nullable|date',
-                'load_torrents_date' => 'nullable|date',
-
-                // Release and Assignment Data
-                'release_and_assignment_image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-                'release_and_assignment_requirements' => 'nullable|string',
-
-                // Vehicles and Drivers Data
-                'driver_ids' => 'sometimes|array',
-                'driver_ids.*' => 'exists:drivers,id',
-
-                'vehicle_ids' => 'nullable|array',
-                'vehicle_ids.*' => 'exists:vehicles,id',
-
-                // Torrent Containers Data
-                'torrent_containers' => 'sometimes|array',
-                'torrent_containers.*.container_id' => 'required|exists:ship_containers_details,id',
-                'torrent_containers.*.torrent_number' => 'required|string',
-            ]);
+            $validatedData = $request->validated();
 
             // Operating Order Image
             if ($request->hasFile('operating_order_image')) {

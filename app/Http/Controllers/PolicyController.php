@@ -10,6 +10,8 @@ use App\Models\TransportReceipt;
 use App\Services\ReceiptAccounting as Money;
 use App\Support\UniqueNumber;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use App\Http\Requests\StorePolicyRequest;
+use App\Http\Requests\UpdatePolicyRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -88,22 +90,10 @@ class PolicyController extends Controller
         return response()->json($shipOrderData);
     }
 
-    public function store(Request $request)
+    public function store(StorePolicyRequest $request)
     {
         try {
-            $validated = $request->validate([
-                'ship_order_data_id' => 'required|exists:ship_order_data,id',
-                'operating_order_id' => 'required|exists:operating_orders,id',
-                'covenant_amount' => 'nullable|numeric|min:0',
-                'policy_type' => 'boolean',
-                'policy_aging_date' => 'required_if:policy_type,true|nullable|string',
-                'policy_loading_date' => 'required_if:policy_type,true|nullable|string',
-                'vehicle_driver_assignments' => 'required|array|min:1|max:1', // one car per bill
-                'vehicle_driver_assignments.*.vehicle_id' => 'required|exists:vehicles,id',
-                'vehicle_driver_assignments.*.driver_id' => 'required|exists:drivers,id',
-                'vehicle_driver_assignments.*.ship_container_ids' => 'nullable|array',
-                'vehicle_driver_assignments.*.ship_container_ids.*' => 'nullable|exists:ship_containers_details,id',
-            ]);
+            $validated = $request->validated();
 
             $shipOrderData = ShipOrderData::findOrFail($validated['ship_order_data_id']);
             self::authorizeOrder($request->user(), $shipOrderData->id);
@@ -285,21 +275,9 @@ class PolicyController extends Controller
         return $assignment;
     }
 
-    public function update(Request $request, string $id)
+    public function update(UpdatePolicyRequest $request, string $id)
     {
-        $validated = $request->validate([
-            'ship_order_data_id' => 'sometimes|required|exists:ship_order_data,id',
-            'operating_order_id' => 'sometimes|required|exists:operating_orders,id',
-            'covenant_amount' => 'nullable|numeric|min:0',
-            'policy_type' => 'sometimes|boolean',
-            'policy_aging_date' => 'required_if:policy_type,true|nullable|string',
-            'policy_loading_date' => 'required_if:policy_type,true|nullable|string|after_or_equal:policy_aging_date',
-            'vehicle_driver_assignments' => 'sometimes|array|min:1|max:1', // one car per bill
-            'vehicle_driver_assignments.*.vehicle_id' => 'required|exists:vehicles,id',
-            'vehicle_driver_assignments.*.driver_id' => 'required|exists:drivers,id',
-            'vehicle_driver_assignments.*.ship_container_ids' => 'required|array|min:1',
-            'vehicle_driver_assignments.*.ship_container_ids.*' => 'required|exists:ship_containers_details,id',
-        ]);
+        $validated = $request->validated();
         $user = $request->user();
 
         $current = Policy::find($id);

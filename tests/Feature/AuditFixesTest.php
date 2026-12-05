@@ -378,6 +378,28 @@ class AuditFixesTest extends TestCase
         $this->getJson('/api/ship-order-data/'.$order->id)->assertOk();
     }
 
+    public function test_edit_requests_check_access_before_fields(): void
+    {
+        $this->actingAs($this->admin);
+        $order = $this->order('ORD-FORM', $this->main);
+        $operating = OperatingOrder::firstOrCreate(['ship_order_data_id' => $order->id]);
+
+        // Someone outside the order's treasury gets 403 even with an empty body, never field errors.
+        $outsider = $this->user('form-outsider', 'مدير تشغيل', [$this->branch]);
+        $this->actingAs($outsider)->putJson('/api/ship-order-data/'.$order->id, [])->assertForbidden();
+        $this->putJson('/api/operating-orders/'.$operating->id, ['is_operating_order' => 'x'])->assertForbidden();
+
+        // A user who may edit it gets the usual 422 with field errors.
+        $this->actingAs($this->admin)->putJson('/api/ship-order-data/'.$order->id, [])
+            ->assertUnprocessable()->assertJsonValidationErrors(['order_type', 'client_id']);
+        $this->putJson('/api/operating-orders/'.$operating->id, ['is_operating_order' => 'x'])
+            ->assertUnprocessable()->assertJsonValidationErrors('is_operating_order');
+
+        // Unknown ids are a 404.
+        $this->putJson('/api/ship-order-data/999999', [])->assertNotFound();
+        $this->putJson('/api/operating-orders/999999', [])->assertNotFound();
+    }
+
     public function test_settlement_must_be_paid_from_a_treasury_the_user_belongs_to(): void
     {
         $this->actingAs($this->admin);
