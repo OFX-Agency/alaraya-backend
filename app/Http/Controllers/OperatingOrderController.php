@@ -150,6 +150,19 @@ class OperatingOrderController extends Controller
                 $validatedData['release_and_assignment_image'] = URL::to(Storage::url($image));
             }
             return DB::transaction(function () use ($validatedData) {
+                // One operating order per ship order. A second save (e.g. a double click) gets
+                // the existing one back instead of creating a duplicate. Locking the ship order
+                // makes simultaneous saves wait for each other.
+                ShipOrderData::whereKey($validatedData['ship_order_data_id'])->lockForUpdate()->first();
+                $existing = OperatingOrder::where('ship_order_data_id', $validatedData['ship_order_data_id'])->first();
+                if ($existing) {
+                    return response()->json([
+                        'message' => 'تم تنفيذ أمر التشغيل لهذا الأمر من قبل.',
+                        'already_exists' => true,
+                        'data' => $existing->load(['shipOrderData', 'drivers.driver', 'vehicles.vehicle', 'torrentContainers.container']),
+                    ], 200);
+                }
+
                 // Create Operating Order
                 $operatingOrder = OperatingOrder::create([
                     'ship_order_data_id' => $validatedData['ship_order_data_id'],
