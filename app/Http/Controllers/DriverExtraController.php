@@ -35,20 +35,66 @@ class DriverExtraController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
         try {
-            $extras = self::visibleExtras()->with(
+            $relations = [
                 'vehicleDriverAssignment.vehicle',
                 'vehicleDriverAssignment.driver',
                 'vehicleDriverAssignment.policy',
                 'vehicleDriverAssignment.policy.shipOrderData',
-            )->get();
+            ];
 
-            return response()->json(DriverExtraResource::collection($extras), 200);
+            // Without ?page the full list is returned as before (older app versions).
+            if (! $request->has('page')) {
+                return response()->json(DriverExtraResource::collection(self::visibleExtras()->with($relations)->get()), 200);
+            }
+
+            $filtered = fn () => $this->searchExtras(self::visibleExtras(), $request);
+
+            // The page shows one card per car on a bill, so pages are counted in those groups
+            // (newest first) and each group comes with all its additions.
+            $groups = $filtered()
+                ->select('vehicle_driver_assignment_id')
+                ->groupBy('vehicle_driver_assignment_id')
+                ->orderByRaw('MAX(id) DESC')
+                ->paginate($this->perPage($request));
+            $assignmentIds = collect($groups->items())->pluck('vehicle_driver_assignment_id');
+
+            $extras = $filtered()->whereIn('vehicle_driver_assignment_id', $assignmentIds)
+                ->with($relations)
+                ->get()
+                ->sortBy(fn ($extra) => [$assignmentIds->search($extra->vehicle_driver_assignment_id), -$extra->id])
+                ->values();
+
+            return response()->json([
+                'data' => DriverExtraResource::collection($extras),
+                'meta' => $this->pageMeta($groups),
+            ], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve driver extras', 'message' => $this->safeError($e)], 500);
         }
+    }
+
+    /** Search by driver, car, bill or order number, or by addition type (the app sends the matching type keys). */
+    private function searchExtras($query, Request $request)
+    {
+        if (! $request->filled('search')) {
+            return $query;
+        }
+        $term = $this->likeTerm((string) $request->query('search'));
+        $types = array_filter(explode(',', (string) $request->query('extra_types', '')));
+
+        return $query->where(function ($q) use ($term, $types) {
+            $q->where('extra_type', 'like', $term)
+                ->orWhereHas('vehicleDriverAssignment.driver', fn ($d) => $d->where('driver_name', 'like', $term))
+                ->orWhereHas('vehicleDriverAssignment.vehicle', fn ($v) => $v->where('vehicle_number', 'like', $term))
+                ->orWhereHas('vehicleDriverAssignment.policy', fn ($p) => $p->where('policy_number', 'like', $term))
+                ->orWhereHas('vehicleDriverAssignment.policy.shipOrderData', fn ($o) => $o->where('order_number', 'like', $term));
+            if ($types !== []) {
+                $q->orWhereIn('extra_type', $types);
+            }
+        });
     }
 
     /**

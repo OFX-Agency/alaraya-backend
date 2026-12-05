@@ -30,7 +30,28 @@ class TransportReceiptController extends Controller
             });
         }
 
-        return response()->json(['success' => true, 'data' => $query->get()]);
+        // Without ?page the full list is returned as before (older app versions).
+        if (! $request->has('page')) {
+            return response()->json(['success' => true, 'data' => $query->get()]);
+        }
+
+        if ($request->filled('search')) {
+            $term = $this->likeTerm((string) $request->query('search'));
+            $exactId = ctype_digit(trim((string) $request->query('search'))) ? (int) $request->query('search') : null;
+            $query->where(function ($q) use ($term, $exactId) {
+                if ($exactId !== null) {
+                    $q->orWhere('transport_receipts.id', $exactId);
+                }
+                $q->orWhereHas('policy', fn ($p) => $p->where('policy_number', 'like', $term))
+                    ->orWhereHas('shipOrder', fn ($o) => $o->where('order_number', 'like', $term))
+                    ->orWhereHas('policy.vehicleDriverAssignments.vehicle', fn ($v) => $v->where('vehicle_number', 'like', $term))
+                    ->orWhereHas('policy.vehicleDriverAssignments.driver', fn ($d) => $d->where('driver_name', 'like', $term));
+            });
+        }
+
+        $page = $query->orderByDesc('transport_receipts.id')->paginate($this->perPage($request));
+
+        return response()->json(['success' => true, 'data' => $page->items(), 'meta' => $this->pageMeta($page)]);
     }
 
     private function authorizeReceipt(Request $request, TransportReceipt $receipt): void

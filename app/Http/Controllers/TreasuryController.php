@@ -63,7 +63,38 @@ class TreasuryController extends Controller
             ReceiptAccounting::authorizeTreasury($user, $treasury->id);
         }
 
-        $treasury->load('receivableTransactions', 'payableTransactions', 'deductions', 'shiftHandles', 'shiftHandles.user');
+        // The latest shift is always included, so the open/closed status does not depend on the dates shown.
+        $treasury->setRelation('lastShift', $treasury->shiftHandles()->with('user')->latest('id')->first());
+
+        // ?summary=1: balance and details only (the main treasury page shows no history).
+        if ($request->boolean('summary')) {
+            return response()->json($treasury);
+        }
+
+        // Each history list can be limited to a date range (from/to as YYYY-MM-DD). The server
+        // runs in UTC, so the range is widened by a day on each side; the app then trims it to
+        // the user's local dates. A list without dates is returned in full, as before.
+        $inRange = function (string $prefix) use ($request) {
+            $from = $request->date("{$prefix}_from");
+            $to = $request->date("{$prefix}_to");
+
+            return function ($query) use ($from, $to) {
+                if ($from) {
+                    $query->where('created_at', '>=', $from->copy()->subDay()->startOfDay());
+                }
+                if ($to) {
+                    $query->where('created_at', '<=', $to->copy()->addDay()->endOfDay());
+                }
+                $query->orderByDesc('id');
+            };
+        };
+
+        $treasury->load([
+            'receivableTransactions' => $inRange('transactions'),
+            'payableTransactions' => $inRange('transactions'),
+            'deductions' => $inRange('deductions'),
+            'shiftHandles' => fn ($q) => $inRange('shifts')($q->with('user')),
+        ]);
 
         return response()->json($treasury);
     }

@@ -48,4 +48,27 @@ class Controller extends BaseController
 
         return config('app.debug') ? $e->getMessage() : 'حدث خطأ غير متوقع. حاول مرة أخرى أو تواصل مع الدعم.';
     }
+
+    /** Page size from ?per_page, kept between 1 and 100 so one request cannot ask for everything. */
+    protected function perPage(\Illuminate\Http\Request $request, int $default = 20): int
+    {
+        return min(max((int) $request->query('per_page', $default), 1), 100);
+    }
+
+    /** The paging details the list pages show (page X of Y, total). */
+    protected function pageMeta(\Illuminate\Contracts\Pagination\LengthAwarePaginator $page): array
+    {
+        return [
+            'current_page' => $page->currentPage(),
+            'last_page' => $page->lastPage(),
+            'per_page' => $page->perPage(),
+            'total' => $page->total(),
+        ];
+    }
+
+    /** Escape % and _ so a search term is matched literally inside LIKE. */
+    protected function likeTerm(string $term): string
+    {
+        return '%'.addcslashes(trim($term), '%_\\').'%';
+    }
 }
