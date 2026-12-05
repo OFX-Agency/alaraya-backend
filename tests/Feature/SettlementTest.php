@@ -159,6 +159,18 @@ class SettlementTest extends TestCase
         $this->assertEqualsWithDelta(1000.60, $nets[$b->id], 0.0001);
     }
 
+    public function test_vehicle_statement_names_who_settled_the_bill(): void
+    {
+        $policy = $this->bill($this->order('10.00'), '0');
+        $this->settle([$policy])->assertOk();
+
+        $row = collect($this->getJson('/api/reports/vehicle-statements')->assertOk()->json('data.0.policies'))->firstWhere('id', $policy->id);
+        $this->assertSame($this->admin->id, $row['settler']['id']);
+        $this->assertSame($this->admin->id, $row['settled_user']['id'], 'old key kept for the deployed frontend');
+        // "settled_by" stays unset: the page shows the bill creator under that key.
+        $this->assertArrayNotHasKey('settled_by', $row);
+    }
+
     public function test_client_statement_totals(): void
     {
         $order = $this->order('1000.50');

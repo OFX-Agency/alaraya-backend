@@ -64,6 +64,20 @@ class Policy extends Model
         return $this->belongsTo(User::class, 'settled_by_id');
     }
 
+    /**
+     * Who settled the bill, read from settled_by_id; serialized as "settler", a key that
+     * clashes with no column. Reports use this one.
+     */
+    public function settler()
+    {
+        return $this->belongsTo(User::class, 'settled_by_id');
+    }
+
+    /**
+     * Old relation on the old settled_user column (same name as the column, which breaks
+     * activity logging on fresh models). Still loaded for frontends that read it; to be
+     * removed once the frontend reading "settler" is deployed.
+     */
     public function settled_user()
     {
         return $this->belongsTo(User::class, 'settled_user');

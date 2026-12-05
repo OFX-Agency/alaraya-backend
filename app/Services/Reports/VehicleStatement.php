@@ -87,7 +87,8 @@ class VehicleStatement
                 $query->with([
                     'vehicleDriverAssignments' => $assignmentsConstraint,
                     'user',
-                    'settled_user',
+                    'settled_user', // old key, until every frontend reads "settler"
+                    'settler',
                     // Deleted (cancelled) receipts must not appear in the statement.
                     'transportReceipts' => fn ($q) => $q->whereNull('cancelled_at')->whereNull('migrated_to_order_receipt_at'),
                     'vehicleDriverAssignments',
