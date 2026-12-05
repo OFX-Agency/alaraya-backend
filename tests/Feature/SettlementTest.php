@@ -162,10 +162,21 @@ class SettlementTest extends TestCase
     public function test_client_statement_totals(): void
     {
         $order = $this->order('1000.50');
-        $this->bill($order, '200.25', ['49.90', '50.10']);
+        $first = $this->bill($order, '200.25', ['49.90', '50.10']);
         $this->bill($order, '0.10', ['0.20']);
+        \App\Models\TransportReceipt::create(['ship_order_id' => $order->id, 'policy_id' => $first->id,
+            'treasury_id' => $this->treasury->id, 'port_receipts' => '10.10', 'tips' => '0.20', 'form' => '5']);
 
         $data = $this->getJson('/api/reports/client-account-statements')->assertOk()->json('data');
+
+        $this->assertEqualsWithDelta(15.30, $data['total_sum_transport_receipts'], 0.0001);
+        $this->assertEqualsWithDelta(15.30, $data['ship_orders_details'][0]['transport_receipts_sum'], 0.0001);
+        $details = $data['ship_orders_details'][0]['transportReceipt'][0];
+        $this->assertSame($first->policy_number, $details['policy_number']);
+        // Field order is what the statement page lists.
+        $this->assertSame(['army_scales', 'roads_and_bridges'], array_slice(array_keys($details['transport_receipt_details']), 0, 2));
+        $this->assertSame('port_receipts', array_key_last($details['transport_receipt_details']));
+        $this->assertCount(32, $details['transport_receipt_details']);
 
         // Here noloans is counted once per order.
         $this->assertEqualsWithDelta(1000.50, $data['total_sum_noloan'], 0.0001);
