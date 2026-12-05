@@ -26,7 +26,9 @@ class Policy extends Model
         'policy_loading_date',
         'settled',
         'clearance_date',
-        'settled_user'
+        'settled_user',
+        'settled_by_id',
+        'settled_at',
     ];
 
     public function getActivitylogOptions(): LogOptions
@@ -56,6 +58,12 @@ class Policy extends Model
     {
         return $this->belongsTo(User::class);
     }
+    /** Who settled the bill (settled_by_id). Not loaded by default. */
+    public function settledBy()
+    {
+        return $this->belongsTo(User::class, 'settled_by_id');
+    }
+
     public function settled_user()
     {
         return $this->belongsTo(User::class, 'settled_user');

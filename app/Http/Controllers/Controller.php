@@ -44,6 +44,11 @@ class Controller extends BaseController
         if ($e instanceof ValidationException || $e instanceof HttpExceptionInterface) {
             throw $e;
         }
+        // A unique rule in the database refused the change (e.g. a second car or a second
+        // active receipt for the same bill, saved by someone else at the same moment).
+        if ($e instanceof \Illuminate\Database\UniqueConstraintViolationException) {
+            abort(409, 'تم حفظ هذا السجل بالفعل بواسطة مستخدم آخر. حدّث الصفحة وحاول مرة أخرى.');
+        }
         report($e);
 
         return config('app.debug') ? $e->getMessage() : 'حدث خطأ غير متوقع. حاول مرة أخرى أو تواصل مع الدعم.';

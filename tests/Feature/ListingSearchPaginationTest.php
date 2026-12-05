@@ -277,6 +277,9 @@ class ListingSearchPaginationTest extends TestCase
         $operatingOrder = OperatingOrder::create(['ship_order_data_id' => $order->id]);
         // One policy with an office car and a private car, one with another office's car.
         $mixed = Policy::create(['ship_order_data_id' => $order->id, 'operating_order_id' => $operatingOrder->id]);
+        // Bills with two cars exist only in older data; there the one-car index was skipped
+        // by its migration, so drop it here to reproduce such a database.
+        \Illuminate\Support\Facades\Schema::table('vehicle_driver_assignments', fn ($t) => $t->dropUnique('vehicle_driver_assignments_policy_unique'));
         $alphaAssignment = VehicleDriverAssignment::create(['policy_id' => $mixed->id, 'driver_id' => $driver->id, 'vehicle_id' => $alpha->id]);
         $privateAssignment = VehicleDriverAssignment::create(['policy_id' => $mixed->id, 'driver_id' => $driver->id, 'vehicle_id' => $private->id]);
         $betaPolicy = Policy::create(['ship_order_data_id' => $order->id, 'operating_order_id' => $operatingOrder->id]);

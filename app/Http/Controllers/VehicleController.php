@@ -2,11 +2,39 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Office;
 use App\Models\Vehicle;
 use Illuminate\Http\Request;
 
 class VehicleController extends Controller
 {
+    /**
+     * Office cars are linked to an office record (created on first use), and the office
+     * name is stored in one spelling, so the same office is never counted twice.
+     * Private cars have no office.
+     */
+    private static function withOffice(array $data, ?Vehicle $vehicle = null): array
+    {
+        if (! array_key_exists('office_name', $data) && ! array_key_exists('type', $data)) {
+            return $data;
+        }
+
+        $type = array_key_exists('type', $data) ? $data['type'] : $vehicle?->type;
+        $name = array_key_exists('office_name', $data) ? $data['office_name'] : $vehicle?->office_name;
+        $office = $type === 'private' ? null : Office::findOrCreateByName($name);
+
+        $data['office_id'] = $office?->id;
+        $data['office_name'] = $office?->name;
+
+        return $data;
+    }
+
+    /** Office names already in use, for the vehicle form's suggestions. */
+    public function offices()
+    {
+        return response()->json(Office::orderBy('name')->pluck('name'));
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -34,7 +62,7 @@ class VehicleController extends Controller
                 'type'           => 'nullable|string',
                 'office_name'    => 'nullable|string',
             ]);
-            $vehicle = Vehicle::create($validatedData);
+            $vehicle = Vehicle::create(self::withOffice($validatedData));
             return response()->json(
                 [
                     'message' => 'Vehicle created successfully',
@@ -64,7 +92,7 @@ class VehicleController extends Controller
                 'office_name'    => 'sometimes|nullable|string',
             ]);
 
-            $vehicle->update($validatedData);
+            $vehicle->update(self::withOffice($validatedData, $vehicle));
 
             return response()->json(
                 [

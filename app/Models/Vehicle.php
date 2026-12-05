@@ -18,8 +18,14 @@ class Vehicle extends Model
         'badge_number',
         'notes',
         'type',
-        'office_name'
+        'office_name',
+        'office_id',
     ];
+
+    public function office()
+    {
+        return $this->belongsTo(Office::class);
+    }
 
     public function getActivitylogOptions(): LogOptions
     {

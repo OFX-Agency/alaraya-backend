@@ -325,7 +325,9 @@ class DriverExtraController extends Controller
                 $policy->update([
                     'settled' => true,
                     'clearance_date' => now(),
-                    'settled_user' => $user->id,
+                    'settled_user' => $user->id, // kept for older reports
+                    'settled_by_id' => $user->id,
+                    'settled_at' => now(),
                 ]);
             }
 

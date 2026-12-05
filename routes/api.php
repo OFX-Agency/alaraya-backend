@@ -63,6 +63,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
 
+    Route::get('/offices', [VehicleController::class, 'offices']);
     Route::apiResource('vehicles', VehicleController::class);
     Route::apiResource('drivers', DriversController::class);
     Route::apiResource('clients', ClientsController::class);
