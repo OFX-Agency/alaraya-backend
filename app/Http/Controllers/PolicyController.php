@@ -240,7 +240,7 @@ class PolicyController extends Controller
     /** Covenant amounts are stored as floating point; read them as exact cents. */
     private static function covenantCents($amount): int
     {
-        return Money::cents(number_format((float) ($amount ?? 0), 2, '.', ''));
+        return \App\Services\SettlementCalculator::cents($amount);
     }
 
     private static function covenantReason(Policy $policy, bool $edited = false): string
@@ -503,14 +503,13 @@ class PolicyController extends Controller
             }
 
             $treasury = $policy->shipOrderData->treasuries()->lockForUpdate()->first();
-            // Refund covenant amount to treasury if applicable
-            if ($treasury && $policy->covenant_amount > 0) {
-                $treasury->balance += $policy->covenant_amount;
-                $treasury->save();
-                // Optionally, you can also log this refund in the deductions table
+            // Refund covenant amount to treasury if applicable (cents, no float math)
+            $covenantCents = self::covenantCents($policy->covenant_amount);
+            if ($treasury && $covenantCents > 0) {
+                $treasury->update(['balance' => Money::decimal(self::covenantCents($treasury->balance) + $covenantCents)]);
                 $treasury->deductions()->create([
                     'user_id' => $policy->user_id,
-                    'amount' => $policy->covenant_amount,
+                    'amount' => Money::decimal($covenantCents),
                     'reason' => 'Refund for deleted policy #' . $policy->policy_number,
                     'type' => 'refund',
                 ]);

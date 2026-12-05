@@ -7,6 +7,8 @@ use App\Models\DriverExtra;
 use App\Models\Policy;
 use App\Models\Treasury;
 use App\Models\VehicleDriverAssignment;
+use App\Services\ReceiptAccounting as Money;
+use App\Services\SettlementCalculator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -249,6 +251,8 @@ class DriverExtraController extends Controller
                 ], 422);
             }
 
+            $balanceCents = SettlementCalculator::cents($treasury->balance);
+
             $policies = Policy::whereIn('id', $validatedData['clear_ids'])
                 ->where('settled', false)
                 ->with([
@@ -275,48 +279,32 @@ class DriverExtraController extends Controller
                     ], 422);
                 }
 
-                // Calculate driver extras for this policy
-                $driverExtrasSum = 0;
-                $assignments = $policy->vehicleDriverAssignments;
-                $assignmentsList = $assignments instanceof \Illuminate\Support\Collection
-                    ? $assignments
-                    : ($assignments instanceof \App\Models\VehicleDriverAssignment ? collect([$assignments]) : collect());
+                // Settlement formula lives in SettlementCalculator; all money in cents.
+                $netCents = SettlementCalculator::policyNetCents($policy, $shipOrder->noloans);
 
-                foreach ($assignmentsList as $assignment) {
-                    if ($assignment->driverExtras) {
-                        foreach ($assignment->driverExtras as $extra) {
-                            $driverExtrasSum += ($extra->extra_amount ?? 0);
-                        }
-                    }
-                }
-
-                $noloans = $shipOrder->noloans ?? 0;
-                $covenantAmount = $policy->covenant_amount ?? 0;
-                $netAmount = ($noloans - $covenantAmount) + $driverExtrasSum;
-
-                if ($netAmount > 0) {
-                    if ($treasury->balance < $netAmount) {
+                if ($netCents > 0) {
+                    if ($balanceCents < $netCents) {
                         DB::rollBack();
                         return response()->json([
                             'message' => 'الرصيد غير كافٍ في الخزينة (' . $treasury->name . ') لتسوية الوثيقة رقم #' . $policy->policy_number,
                         ], 400);
                     }
 
-                    $treasury->balance -= $netAmount;
+                    $balanceCents -= $netCents;
 
                     $treasury->deductions()->create([
                         'user_id' => $user->id,
-                        'amount' => $netAmount,
+                        'amount' => Money::decimal($netCents),
                         'reason' => 'تصفية وثيقة رقم #' . $policy->policy_number,
                         'type' => 'transport_receipt',
                     ]);
-                } elseif ($netAmount < 0) {
-                    $refundAmount = abs($netAmount);
-                    $treasury->balance += $refundAmount;
+                } elseif ($netCents < 0) {
+                    // Ledger keeps refunds as positive amounts with type "refund".
+                    $balanceCents -= $netCents;
 
                     $treasury->deductions()->create([
                         'user_id' => $user->id,
-                        'amount' => $refundAmount,
+                        'amount' => Money::decimal(-$netCents),
                         'reason' => 'استرداد متبقي عهدة بعد تصفية وثيقة رقم #' . $policy->policy_number,
                         'type' => 'refund',
                     ]);
@@ -332,7 +320,7 @@ class DriverExtraController extends Controller
             }
 
             // Save the treasury balance once, after all policies in the batch are applied
-            $treasury->save();
+            $treasury->update(['balance' => Money::decimal($balanceCents)]);
 
             DB::commit();
 

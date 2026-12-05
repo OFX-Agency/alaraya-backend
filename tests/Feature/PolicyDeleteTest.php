@@ -89,6 +89,22 @@ class PolicyDeleteTest extends TestCase
         $this->assertSoftDeleted('policies', ['id' => $policy->id]);
     }
 
+    public function test_deleting_a_policy_returns_its_covenant_to_the_treasury(): void
+    {
+        $policy = $this->policy();
+        // Set directly, as if the covenant had already been paid out of this treasury.
+        DB::table('policies')->where('id', $policy->id)->update(['covenant_amount' => '150.35']);
+        DB::table('treasuries')->where('id', $this->treasury->id)->update(['balance' => '849.65']);
+
+        $this->deleteJson('/api/policies/'.$policy->id)->assertOk();
+
+        $this->assertEquals('1000.00', $this->treasury->fresh()->balance);
+        $refund = TreasuryDeduction::where('treasury_id', $this->treasury->id)->sole();
+        $this->assertSame('refund', $refund->type);
+        $this->assertEquals(150.35, (float) $refund->amount);
+        $this->assertSame('Refund for deleted policy #'.$policy->policy_number, $refund->reason);
+    }
+
     public function test_index_and_show_only_return_policies_that_are_not_deleted(): void
     {
         $kept = $this->policy();

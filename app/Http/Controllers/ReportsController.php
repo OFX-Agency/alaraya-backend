@@ -14,6 +14,7 @@ use App\Models\Drivers;
 use App\Models\ShippingLine;
 use App\Models\Destination;
 use App\Models\OperatingOrder;
+use App\Services\SettlementCalculator as Settlement;
 
 class ReportsController extends Controller
 {
@@ -223,7 +224,8 @@ class ReportsController extends Controller
 
                 // Add noloans
                 $noloans = $shipOrder->noloans ?? 0;
-                $totalOrdersNoloans += $noloans;
+                $noloansCents = Settlement::cents($noloans);
+                $totalOrdersNoloans += $noloansCents;
 
                 // Calculate transport receipts sum for this ship order
                 $transportReceiptsSum = 0;
@@ -274,27 +276,16 @@ class ReportsController extends Controller
                 // model — coerce to an empty collection instead of crashing.
                 // =========================
                 $driverExtrasSum = 0;
-                foreach ($shipOrder->policies as $policy) {
-                    $assignments = $this->safeAssignments($policy);
-                    foreach ($assignments as $assignment) {
-                        if ($assignment->driverExtras) {
-                            foreach ($assignment->driverExtras as $extra) {
-                                $driverExtrasSum += ((float) $extra->extra_amount);
-                            }
-                        }
-                    }
-                }
-                $totalDriverExtrasSum += $driverExtrasSum;
-
-                // Calculate covenant amount sum for this ship order
                 $covenantAmountSum = 0;
                 foreach ($shipOrder->policies as $policy) {
-                    $covenantAmountSum += ($policy->covenant_amount ?? 0);
+                    $driverExtrasSum += Settlement::extrasCents($policy);
+                    $covenantAmountSum += Settlement::cents($policy->covenant_amount);
                 }
+                $totalDriverExtrasSum += $driverExtrasSum;
                 $totalCovenantAmountSum += $covenantAmountSum;
 
-                // Add to total noloan sum
-                $totalNoloanSum += $noloans;
+                // Add to total noloan sum (once per order in this statement)
+                $totalNoloanSum += $noloansCents;
 
                 // Prepare ship order details
                 $shipOrdersDetails[] = [
@@ -324,8 +315,8 @@ class ReportsController extends Controller
                     'transport_receipts_sum' => $transportReceiptsSum,
                     'order_receipts' => $orderReceipts,
                     'order_receipts_sum' => \App\Services\ReceiptAccounting::decimal($orderReceiptsSum),
-                    'driver_extras_total' => $driverExtrasSum,
-                    'covenant_amount_total' => $covenantAmountSum,
+                    'driver_extras_total' => Settlement::toNumber($driverExtrasSum),
+                    'covenant_amount_total' => Settlement::toNumber($covenantAmountSum),
                     'transportReceipt' => ($shipOrder->transportReceipt ?? collect())->map(function ($transportReceipt) {
                         $policy = $transportReceipt->policy;
                         return [
@@ -374,8 +365,7 @@ class ReportsController extends Controller
                     // GUARD: same non-Collection coercion as above.
                     // =========================
                     'vehicle_driver_assignments' => $shipOrder->policies->flatMap(function ($policy) {
-                        $assignments = $this->safeAssignments($policy);
-                        return $assignments->map(function ($assignment) {
+                        return Settlement::assignments($policy)->map(function ($assignment) {
                             return [
                                 'id' => $assignment->id,
                                 'vehicle_info' => $assignment->vehicle ?? null,
@@ -397,21 +387,21 @@ class ReportsController extends Controller
             }
 
             // Calculate net amount
-            $netAmount = ($totalNoloanSum - $totalCovenantAmountSum) + $totalDriverExtrasSum + ($totalOrderReceiptsSum / 100);
+            $netAmount = Settlement::netCents($totalNoloanSum, $totalCovenantAmountSum, $totalDriverExtrasSum) + $totalOrderReceiptsSum;
 
             return response()->json([
                 'success' => true,
                 'data' => [
                     'ship_orders_count' => $totalShipOrdersCount,
                     'operating_orders' => $totalOperatingOrders,
-                    'total_orders_noloans' => $totalOrdersNoloans,
+                    'total_orders_noloans' => Settlement::toNumber($totalOrdersNoloans),
                     'ship_orders_details' => $shipOrdersDetails,
                     'total_sum_transport_receipts' => $totalTransportReceiptsSum,
                     'total_sum_order_receipts' => \App\Services\ReceiptAccounting::decimal($totalOrderReceiptsSum),
-                    'total_sum_noloan' => $totalNoloanSum,
-                    'total_driver_extras' => $totalDriverExtrasSum,
-                    'total_covenant_amount' => $totalCovenantAmountSum,
-                    'net_amount' => $netAmount,
+                    'total_sum_noloan' => Settlement::toNumber($totalNoloanSum),
+                    'total_driver_extras' => Settlement::toNumber($totalDriverExtrasSum),
+                    'total_covenant_amount' => Settlement::toNumber($totalCovenantAmountSum),
+                    'net_amount' => Settlement::toNumber($netAmount),
                     'policies' => $shipOrders->pluck('policies')->flatten()->unique('id')->values()
                 ]
             ], 200);
@@ -559,13 +549,9 @@ class ReportsController extends Controller
                         // so aggregate it at the same level as covenant and driver extras.
                         // This also makes cleared + uncleared totals reconcile with "all"
                         // when an order contains policies in both states.
-                        $totalNoloanSum += $shipOrder->noloans ?? 0;
-                        $totalCovenantAmountSum += $policy->covenant_amount ?? 0;
-                        foreach ($this->safeAssignments($policy) as $assignment) {
-                            foreach ($assignment->driverExtras ?? [] as $extra) {
-                                $totalDriverExtrasSum += $extra->extra_amount ?? 0;
-                            }
-                        }
+                        $totalNoloanSum += Settlement::cents($shipOrder->noloans);
+                        $totalCovenantAmountSum += Settlement::cents($policy->covenant_amount);
+                        $totalDriverExtrasSum += Settlement::extrasCents($policy);
                     }
                 }
             }, 'ship_order_data.id', 'id');
@@ -579,22 +565,12 @@ class ReportsController extends Controller
                 $noloans = $shipOrder->noloans ?? 0;
 
                 foreach ($shipOrder->policies as $policy) {
-                    $policyDriverExtrasSum = 0;
-                    $policyCovenantAmount = ($policy->covenant_amount ?? 0);
-                    $covenantAmountSum += $policyCovenantAmount;
+                    $covenantAmountSum += Settlement::cents($policy->covenant_amount);
+                    $driverExtrasSum += Settlement::extrasCents($policy);
+                    $assignments = Settlement::assignments($policy);
 
-                    $assignments = $this->safeAssignments($policy);
-                    foreach ($assignments as $assignment) {
-                        if ($assignment->driverExtras) {
-                            foreach ($assignment->driverExtras as $extra) {
-                                $extraAmount = ($extra->extra_amount ?? 0);
-                                $driverExtrasSum += $extraAmount;
-                                $policyDriverExtrasSum += $extraAmount;
-                            }
-                        }
-                    }
-
-                    $policy->net_amount = ($noloans - $policyCovenantAmount) + $policyDriverExtrasSum;
+                    // Same formula the settlement pays (with the loaded, possibly filtered, cars).
+                    $policy->net_amount = Settlement::toNumber(Settlement::policyNetCents($policy, $noloans));
                     // > 0 when a car type/office filter hides some of this policy's cars. Settlement
                     // loads the policy's car without the filter, so such policies must be settled
                     // without it. Unfiltered statements keep their existing behaviour (0).
@@ -603,14 +579,14 @@ class ReportsController extends Controller
                         : 0;
                 }
 
-                $shipOrder->driver_extras_total = $driverExtrasSum;
-                $shipOrder->covenant_amount_total = $covenantAmountSum;
+                $shipOrder->driver_extras_total = Settlement::toNumber($driverExtrasSum);
+                $shipOrder->covenant_amount_total = Settlement::toNumber($covenantAmountSum);
                 $shipOrder->noloans = $noloans;
 
                 return $shipOrder;
             });
 
-            $netAmount = ($totalNoloanSum - $totalCovenantAmountSum) + $totalDriverExtrasSum;
+            $netAmount = Settlement::netCents($totalNoloanSum, $totalCovenantAmountSum, $totalDriverExtrasSum);
 
             return response()->json([
                 'success' => true,
@@ -624,10 +600,10 @@ class ReportsController extends Controller
                     'to' => $page->lastItem(),
                 ],
                 'totals' => [
-                    'total_noloan' => $totalNoloanSum,
-                    'total_covenant_amount' => $totalCovenantAmountSum,
-                    'total_driver_extras' => $totalDriverExtrasSum,
-                    'net_amount' => $netAmount
+                    'total_noloan' => Settlement::toNumber($totalNoloanSum),
+                    'total_covenant_amount' => Settlement::toNumber($totalCovenantAmountSum),
+                    'total_driver_extras' => Settlement::toNumber($totalDriverExtrasSum),
+                    'net_amount' => Settlement::toNumber($netAmount),
                 ]
             ], 200)
                 ->header('X-Current-Page', $page->currentPage())
@@ -645,28 +621,6 @@ class ReportsController extends Controller
                 'message' => $this->safeError($th)
             ], 500);
         }
-    }
-
-    /**
-     * Safely resolve a policy's vehicleDriverAssignments relation as a Collection.
-     * Guards against cases where this resolves to a non-Collection (e.g. a bool,
-     * which happens if an attribute/relation name collision shadows the relation
-     * on the Policy model) instead of throwing "Attempt to read property on bool".
-     */
-    private function safeAssignments($policy)
-    {
-        $assignments = $policy->vehicleDriverAssignments ?? null;
-
-        if ($assignments instanceof \Illuminate\Support\Collection) {
-            return $assignments;
-        }
-
-        if ($assignments instanceof \App\Models\VehicleDriverAssignment) {
-            // Shouldn't happen after hasMany fix, but don't lose real data if it does
-            return collect([$assignments]);
-        }
-
-        return collect();
     }
 
     public function GenerateShareLink(Request $request)
