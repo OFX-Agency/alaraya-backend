@@ -114,7 +114,7 @@ class VehicleController extends Controller
         try {
             $user = auth()->user();
             if (!$user->hasRole('admin')) {
-                return response()->json(['error' => 'Unauthorized'], 403);
+                return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
             }
             $vehicle = Vehicle::findOrFail($id);
             if ($blocked = $this->refuseIfInUse([

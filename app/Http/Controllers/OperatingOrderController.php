@@ -333,7 +333,7 @@ class OperatingOrderController extends Controller
         try {
 
             if (!$user->hasRole('admin')) {
-                return response()->json(['error' => 'Unauthorized'], 403);
+                return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
             }
             $order = OperatingOrder::findOrFail($operating_order);
 
