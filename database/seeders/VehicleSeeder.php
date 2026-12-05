@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Models\Vehicle;
+use Illuminate\Database\Seeder;
 
 class VehicleSeeder extends Seeder
 {

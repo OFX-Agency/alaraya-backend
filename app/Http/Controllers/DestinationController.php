@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Destination;
+use Illuminate\Http\Request;
+
 class DestinationController extends Controller
 {
     /**
@@ -13,6 +14,7 @@ class DestinationController extends Controller
     {
         try {
             $destinations = Destination::all();
+
             return response()->json($destinations, 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve destinations'], 500);
@@ -32,9 +34,10 @@ class DestinationController extends Controller
             ]);
 
             $destination = Destination::create($validatedData);
+
             return response()->json([
                 'message' => 'Destination created successfully',
-                'destination' => $destination
+                'destination' => $destination,
             ], 201);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to create destination'], 500);
@@ -58,7 +61,7 @@ class DestinationController extends Controller
 
             return response()->json([
                 'message' => 'Destination updated successfully',
-                'destination' => $destination
+                'destination' => $destination,
             ], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to update destination'], 500);
@@ -72,9 +75,9 @@ class DestinationController extends Controller
     {
         $user = auth()->user();
         try {
-        if (!$user->hasRole('admin')) {
-            return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
-        }
+            if (! $user->hasRole('admin')) {
+                return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
+            }
             $destination = Destination::findOrFail($id);
             if ($blocked = $this->refuseIfInUse([
                 'أوامر الشحن' => $destination->shipLineClients()->exists(),

@@ -45,8 +45,9 @@ class ShipOrderData extends Model
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        $activity->description = class_basename($this) . " {$eventName}";
+        $activity->description = class_basename($this)." {$eventName}";
     }
+
     /**
      * Orders the user may see: every order for admins and holders of the given
      * "view_any" permission, otherwise only orders charged to one of the user's
@@ -109,6 +110,7 @@ class ShipOrderData extends Model
             'order_treasury'
         );
     }
+
     public function orderReceipts()
     {
         return $this->hasMany(OrderReceipt::class, 'ship_order_id');
@@ -118,10 +120,12 @@ class ShipOrderData extends Model
     {
         return $this->hasMany(TransportReceipt::class, 'ship_order_id', 'id');
     }
+
     public function operatingOrder()
     {
         return $this->hasOne(OperatingOrder::class);
     }
+
     public function shipLineClients()
     {
         return $this->hasMany(ShipLineClient::class, 'ship_order_data_id');
@@ -152,10 +156,12 @@ class ShipOrderData extends Model
 
         return null;
     }
+
     public function policies()
     {
         return $this->hasMany(Policy::class);
     }
+
     public function canCreateMorePolicies()
     {
         return $this->policies()->count() < $this->transfers_count;

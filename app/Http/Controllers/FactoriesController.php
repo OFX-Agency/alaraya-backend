@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Factory;
+use Illuminate\Http\Request;
+
 class FactoriesController extends Controller
 {
     /**
@@ -13,6 +14,7 @@ class FactoriesController extends Controller
     {
         try {
             $factories = Factory::with('client')->get();
+
             return response()->json($factories, 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve factories'], 500);
@@ -24,7 +26,7 @@ class FactoriesController extends Controller
      */
     public function store(Request $request)
     {
-        try{
+        try {
             $validatedData = $request->validate([
                 'factory_name' => 'required|string|max:255',
                 'client_id' => 'required|exists:clients,id',
@@ -37,11 +39,12 @@ class FactoriesController extends Controller
             ]);
 
             $factory = Factory::create($validatedData);
+
             return response()->json([
                 'message' => 'Factory created successfully',
-                'factory' => $factory
+                'factory' => $factory,
             ], 201);
-        }catch(\Exception $e){
+        } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to create factory'], 500);
         }
     }
@@ -69,7 +72,7 @@ class FactoriesController extends Controller
 
             return response()->json([
                 'message' => 'Factory updated successfully',
-                'factory' => $factory
+                'factory' => $factory,
             ], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to update factory'], 500);
@@ -81,9 +84,9 @@ class FactoriesController extends Controller
      */
     public function destroy(string $id)
     {
-            $user = auth()->user();
+        $user = auth()->user();
         try {
-        if (!$user->hasRole('admin')) {
+            if (! $user->hasRole('admin')) {
                 return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
             }
             $factory = Factory::findOrFail($id);

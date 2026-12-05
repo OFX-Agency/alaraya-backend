@@ -30,13 +30,14 @@ class Treasury extends Model
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        $activity->description = class_basename($this) . " {$eventName}";
+        $activity->description = class_basename($this)." {$eventName}";
     }
 
     public function users()
     {
         return $this->belongsToMany(User::class, 'treasury_user');
     }
+
     public function shipOrders()
     {
         return $this->belongsToMany(
@@ -46,6 +47,7 @@ class Treasury extends Model
             'ship_order_data_id'
         );
     }
+
     public function receivableTransactions()
     {
         return $this->hasMany(TreasuryTransactions::class, 'receivable_id');

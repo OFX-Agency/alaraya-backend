@@ -2,25 +2,24 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\ReceiptAccounting;
-use App\Support\Access;
-use App\Support\UniqueNumber;
 use App\Http\Requests\StoreShipOrderDataRequest;
 use App\Http\Requests\UpdateShipOrderDataRequest;
-use Illuminate\Http\Request;
-use App\Models\ShipOrderData;
-use App\Models\ShipLineClient;
-use App\Models\ShipLineClientFactory;
-use App\Models\ShipPolicy;
+use App\Models\ClearanceData;
 use App\Models\ShipBooking;
 use App\Models\ShipContactData;
 use App\Models\ShipContainersDetail;
-use App\Models\ClearanceData;
+use App\Models\ShipLineClient;
+use App\Models\ShipLineClientFactory;
+use App\Models\ShipOrderData;
+use App\Models\ShipPolicy;
+use App\Services\ReceiptAccounting;
+use App\Support\Access;
+use App\Support\UniqueNumber;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ShipOrderDataController extends Controller
 {
-
     /*
     * Display a listing of the Ship Order Data along with related data.
     */
@@ -40,10 +39,10 @@ class ShipOrderDataController extends Controller
             'treasuries',
             'orderReceipts.items',
             'orderReceipts.client',
-            'operatingOrder'
+            'operatingOrder',
         ]);
 
-        if (!($user->can('view_any ship_order_data') || $user->hasRole('admin'))) {
+        if (! ($user->can('view_any ship_order_data') || $user->hasRole('admin'))) {
             $query->whereHas('treasuries', function ($q) use ($user) {
                 $q->whereIn('treasuries.id', $user->treasuries->pluck('id'));
             });
@@ -75,7 +74,7 @@ class ShipOrderDataController extends Controller
         $shipOrders = $query->latest()->paginate($request->get('per_page', 15));
 
         return response()->json([
-            'data' => $shipOrders
+            'data' => $shipOrders,
         ]);
     }
 
@@ -178,7 +177,7 @@ class ShipOrderDataController extends Controller
                         }
 
                         // Create Clearance Data if provided
-                        if (!empty($validatedData['clearance_data'])) {
+                        if (! empty($validatedData['clearance_data'])) {
                             ClearanceData::create([
                                 'booking_id' => $booking->id,
                                 'clearance_type' => $validatedData['clearance_data']['clearance_type'] ?? null,
@@ -210,8 +209,8 @@ class ShipOrderDataController extends Controller
                         'shipPolicies.shipContainersDetails',
                         'shipBookings.shipContainersDetails',
                         'shipBookings.clearanceData',
-                        'shipContactData'
-                    ])
+                        'shipContactData',
+                    ]),
                 ], 201);
             }, 3); // retry the whole save if MySQL reports a deadlock
         } catch (\Exception $e) {
@@ -235,7 +234,7 @@ class ShipOrderDataController extends Controller
             'shipContactData',
             'treasuries',
             'orderReceipts.items',
-            'orderReceipts.client'
+            'orderReceipts.client',
         ])->findOrFail($id);
         ShipOrderData::authorizeVisible(auth()->user(), $shipOrderData->id);
 
@@ -253,9 +252,10 @@ class ShipOrderDataController extends Controller
         }
 
         return response()->json([
-            'data' => $shipOrderData
+            'data' => $shipOrderData,
         ]);
     }
+
     /*
  * Update the specified Ship Order Data along with related data.
  */
@@ -290,17 +290,17 @@ class ShipOrderDataController extends Controller
                 // Update Ship Order
                 // =========================
                 $shipOrderData->update([
-                    'order_number'        => $validatedData['order_number'],
-                    'order_type'          => $validatedData['order_type'],
+                    'order_number' => $validatedData['order_number'],
+                    'order_type' => $validatedData['order_type'],
                     'client_requirements' => $validatedData['client_requirements'] ?? null,
-                    'noloans'             => $validatedData['noloans'] ?? 0,
-                    'shipping_date'       => $validatedData['shipping_date'] ?? null,
-                    'aging_date'          => $validatedData['aging_date'] ?? null,
-                    'notes'               => $validatedData['notes'] ?? null,
-                    'containers_type'     => $validatedData['containers_type'] ?? null,
-                    'containers_number'   => $validatedData['containers_number'] ?? null,
-                    'loading_way'         => $validatedData['loading_way'] ?? null,
-                    'transfers_count'     => $validatedData['transfers_count'] ?? 1,
+                    'noloans' => $validatedData['noloans'] ?? 0,
+                    'shipping_date' => $validatedData['shipping_date'] ?? null,
+                    'aging_date' => $validatedData['aging_date'] ?? null,
+                    'notes' => $validatedData['notes'] ?? null,
+                    'containers_type' => $validatedData['containers_type'] ?? null,
+                    'containers_number' => $validatedData['containers_number'] ?? null,
+                    'loading_way' => $validatedData['loading_way'] ?? null,
+                    'transfers_count' => $validatedData['transfers_count'] ?? 1,
                 ]);
 
                 // Sync treasury (non-destructive: sync replaces pivot rows only, IDs are stable)
@@ -316,9 +316,9 @@ class ShipOrderDataController extends Controller
                 $shipLineClient = ShipLineClient::updateOrCreate(
                     ['ship_order_data_id' => $shipOrderData->id],
                     [
-                        'client_id'        => $validatedData['client_id'],
+                        'client_id' => $validatedData['client_id'],
                         'shipping_line_id' => $validatedData['shipping_line_id'],
-                        'destination_id'   => $validatedData['destination_id'],
+                        'destination_id' => $validatedData['destination_id'],
                     ]
                 );
 
@@ -332,7 +332,7 @@ class ShipOrderDataController extends Controller
                 foreach ($factoriesToAdd as $factoryId) {
                     ShipLineClientFactory::create([
                         'ship_line_client_id' => $shipLineClient->id,
-                        'factory_id'          => $factoryId,
+                        'factory_id' => $factoryId,
                     ]);
                 }
 
@@ -350,7 +350,7 @@ class ShipOrderDataController extends Controller
                     foreach ($validatedData['policies'] as $policyData) {
                         $policy = null;
 
-                        if (!empty($policyData['id'])) {
+                        if (! empty($policyData['id'])) {
                             $policy = ShipPolicy::where('ship_order_data_id', $shipOrderData->id)
                                 ->where('id', $policyData['id'])
                                 ->first();
@@ -367,7 +367,7 @@ class ShipOrderDataController extends Controller
                             $policy = ShipPolicy::firstOrCreate(
                                 [
                                     'ship_order_data_id' => $shipOrderData->id,
-                                    'policy_number'      => $policyData['policy_number'],
+                                    'policy_number' => $policyData['policy_number'],
                                 ]
                             );
                         }
@@ -379,7 +379,7 @@ class ShipOrderDataController extends Controller
                             $incomingContainerIds = [];
 
                             foreach ($policyData['containers'] ?? [] as $containerData) {
-                                if (!empty($containerData['id'])) {
+                                if (! empty($containerData['id'])) {
                                     ShipContainersDetail::where('id', $containerData['id'])
                                         ->where('policy_id', $policy->id)
                                         ->update([
@@ -387,6 +387,7 @@ class ShipOrderDataController extends Controller
                                         ]);
 
                                     $incomingContainerIds[] = $containerData['id'];
+
                                     continue;
                                 }
 
@@ -398,7 +399,7 @@ class ShipOrderDataController extends Controller
                                     $incomingContainerIds[] = $existingContainer->id;
                                 } else {
                                     $newContainer = ShipContainersDetail::create([
-                                        'policy_id'        => $policy->id,
+                                        'policy_id' => $policy->id,
                                         'container_number' => $containerData['container_number'],
                                     ]);
 
@@ -422,7 +423,7 @@ class ShipOrderDataController extends Controller
                     foreach ($validatedData['bookings'] as $bookingData) {
                         $booking = null;
 
-                        if (!empty($bookingData['id'])) {
+                        if (! empty($bookingData['id'])) {
                             $booking = ShipBooking::where('ship_order_data_id', $shipOrderData->id)
                                 ->where('id', $bookingData['id'])
                                 ->first();
@@ -436,7 +437,7 @@ class ShipOrderDataController extends Controller
                             $booking = ShipBooking::firstOrCreate(
                                 [
                                     'ship_order_data_id' => $shipOrderData->id,
-                                    'booking_number'     => $bookingData['booking_number'],
+                                    'booking_number' => $bookingData['booking_number'],
                                 ]
                             );
                         }
@@ -448,7 +449,7 @@ class ShipOrderDataController extends Controller
                             $incomingContainerIds = [];
 
                             foreach ($bookingData['containers'] ?? [] as $containerData) {
-                                if (!empty($containerData['id'])) {
+                                if (! empty($containerData['id'])) {
                                     ShipContainersDetail::where('id', $containerData['id'])
                                         ->where('booking_id', $booking->id)
                                         ->update([
@@ -456,6 +457,7 @@ class ShipOrderDataController extends Controller
                                         ]);
 
                                     $incomingContainerIds[] = $containerData['id'];
+
                                     continue;
                                 }
 
@@ -467,7 +469,7 @@ class ShipOrderDataController extends Controller
                                     $incomingContainerIds[] = $existingContainer->id;
                                 } else {
                                     $newContainer = ShipContainersDetail::create([
-                                        'booking_id'       => $booking->id,
+                                        'booking_id' => $booking->id,
                                         'container_number' => $containerData['container_number'],
                                     ]);
 
@@ -481,12 +483,12 @@ class ShipOrderDataController extends Controller
                         }
 
                         // Upsert Clearance Data — updateOrCreate is safe (preserves ID on update)
-                        if (!empty($validatedData['clearance_data'])) {
+                        if (! empty($validatedData['clearance_data'])) {
                             ClearanceData::updateOrCreate(
                                 ['booking_id' => $booking->id],
                                 [
-                                    'clearance_type'    => $validatedData['clearance_data']['clearance_type'] ?? null,
-                                    'customs_location'  => $validatedData['clearance_data']['customs_location'] ?? null,
+                                    'clearance_type' => $validatedData['clearance_data']['clearance_type'] ?? null,
+                                    'customs_location' => $validatedData['clearance_data']['customs_location'] ?? null,
                                     'redirect_location' => $validatedData['clearance_data']['redirect_location'] ?? null,
                                 ]
                             );
@@ -500,16 +502,16 @@ class ShipOrderDataController extends Controller
                 ShipContactData::updateOrCreate(
                     ['ship_order_data_id' => $shipOrderData->id],
                     [
-                        'contact_loading_name'           => $validatedData['contact_loading_name'],
-                        'contact_loading_number'         => $validatedData['contact_loading_number'],
-                        'contact_customs_officer_name'   => $validatedData['contact_customs_officer_name'],
+                        'contact_loading_name' => $validatedData['contact_loading_name'],
+                        'contact_loading_number' => $validatedData['contact_loading_number'],
+                        'contact_customs_officer_name' => $validatedData['contact_customs_officer_name'],
                         'contact_customs_officer_number' => $validatedData['contact_customs_officer_number'],
                     ]
                 );
 
                 return response()->json([
                     'message' => 'Ship order updated successfully',
-                    'data'    => $shipOrderData->load([
+                    'data' => $shipOrderData->load([
                         'shipLineClients.client',
                         'shipLineClients.shippingLine',
                         'shipLineClients.destination',
@@ -523,11 +525,12 @@ class ShipOrderDataController extends Controller
             });
         } catch (\Exception $e) {
             return response()->json([
-                'error'   => 'Failed to update ship order data',
+                'error' => 'Failed to update ship order data',
                 'message' => $this->safeError($e),
             ], 500);
         }
     }
+
     /**
      * Remove the specified Ship Order Data along with all related data.
      */
@@ -587,12 +590,12 @@ class ShipOrderDataController extends Controller
             });
 
             return response()->json([
-                'message' => 'Ship order deleted successfully'
+                'message' => 'Ship order deleted successfully',
             ]);
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to delete ship order',
-                'message' => $this->safeError($e)
+                'message' => $this->safeError($e),
             ], 500);
         }
     }

@@ -2,20 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\ShipOrderData;
-use App\Models\ShareLink;
-use App\Models\User;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use App\Models\Client;
-use App\Models\Vehicle;
-use App\Models\Drivers;
-use App\Models\ShippingLine;
 use App\Models\Destination;
+use App\Models\Drivers;
 use App\Models\OperatingOrder;
+use App\Models\ShareLink;
+use App\Models\ShipOrderData;
+use App\Models\ShippingLine;
+use App\Models\User;
+use App\Models\Vehicle;
 use App\Services\Reports\ClientAccountStatement;
 use App\Services\Reports\VehicleStatement;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ReportsController extends Controller
 {
@@ -64,7 +64,7 @@ class ReportsController extends Controller
 
             // Check if ship order exists
             $shipOrder = $this->shipOrdersMatching($searchValue)->first();
-            if (!$shipOrder) {
+            if (! $shipOrder) {
                 return response()->json(['error' => 'Ship order not found'], 404);
             }
 
@@ -78,10 +78,11 @@ class ReportsController extends Controller
                 ->with('shipLineClients.client')
                 ->with('shipLineClients.shipLineClientFactories.factory')
                 ->get();
+
             return response()->json(
                 [
-                    "ship_orders_data" => $report,
-                    "ship_order_type" => $shipOrder->getShipOrderType(),
+                    'ship_orders_data' => $report,
+                    'ship_order_type' => $shipOrder->getShipOrderType(),
                 ],
                 200
             );
@@ -96,7 +97,7 @@ class ReportsController extends Controller
             $searchValue = $number;
             // Check if ship order exists
             $shipOrder = $this->shipOrdersMatching($searchValue)->first();
-            if (!$shipOrder) {
+            if (! $shipOrder) {
                 return response()->json(['error' => 'Ship order not found'], 404);
             }
 
@@ -107,10 +108,11 @@ class ReportsController extends Controller
                 ->with('shipLineClients.client')
                 ->with('shipLineClients.shipLineClientFactories.factory')
                 ->get();
+
             return response()->json(
                 [
-                    "ship_orders_data" => $report,
-                    "ship_order_type" => $shipOrder->getShipOrderType(),
+                    'ship_orders_data' => $report,
+                    'ship_order_type' => $shipOrder->getShipOrderType(),
                 ],
                 200
             );
@@ -126,7 +128,7 @@ class ReportsController extends Controller
 
             // Check if ship order exists
             $shipOrder = ShipOrderData::visibleTo($this->viewer())->where('order_number', 'LIKE', "%{$searchValue}%")->first();
-            if (!$shipOrder) {
+            if (! $shipOrder) {
                 return response()->json(['error' => 'Ship order not found'], 404);
             }
 
@@ -140,10 +142,11 @@ class ReportsController extends Controller
                 ->with('shipLineClients.shipLineClientFactories.factory')
                 ->with('shipLineClients.client')
                 ->get();
+
             return response()->json(
                 [
-                    "ship_orders_data" => $report,
-                    "ship_order_type" => $shipOrder->getShipOrderType(),
+                    'ship_orders_data' => $report,
+                    'ship_order_type' => $shipOrder->getShipOrderType(),
                 ],
                 200
             );
@@ -158,7 +161,7 @@ class ReportsController extends Controller
             $data = (new ClientAccountStatement)->build($request, $this->viewer());
             if ($data === null) {
                 return response()->json([
-                    'error' => 'No ship orders found for the given order number and client name'
+                    'error' => 'No ship orders found for the given order number and client name',
                 ], 404);
             }
 

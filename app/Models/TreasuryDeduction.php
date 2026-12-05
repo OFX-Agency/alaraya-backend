@@ -34,12 +34,11 @@ class TreasuryDeduction extends Model
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        $activity->description = class_basename($this) . " {$eventName}";
+        $activity->description = class_basename($this)." {$eventName}";
     }
 
     public function treasury()
     {
         return $this->belongsTo(Treasury::class);
     }
-
 }

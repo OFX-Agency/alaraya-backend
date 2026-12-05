@@ -42,7 +42,7 @@ class Policy extends Model
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        $activity->description = class_basename($this) . " {$eventName}";
+        $activity->description = class_basename($this)." {$eventName}";
     }
 
     protected $casts = [
@@ -58,6 +58,7 @@ class Policy extends Model
     {
         return $this->belongsTo(User::class);
     }
+
     /** Who settled the bill (settled_by_id). Not loaded by default. */
     public function settledBy()
     {
@@ -82,10 +83,12 @@ class Policy extends Model
     {
         return $this->belongsTo(User::class, 'settled_user');
     }
+
     public function transportReceipts()
     {
         return $this->hasOne(TransportReceipt::class);
     }
+
     public function shipOrderData()
     {
         return $this->belongsTo(ShipOrderData::class);

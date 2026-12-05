@@ -178,6 +178,7 @@ class DriverExtraController extends Controller
                 self::editableAssignment((int) $validatedData['vehicle_driver_assignment_id']);
             }
             $extra->update($validatedData);
+
             return response()->json([
                 'message' => 'Driver extra updated successfully',
                 'data' => new DriverExtraResource($extra->load('vehicleDriverAssignment')),
@@ -225,7 +226,7 @@ class DriverExtraController extends Controller
     public function settle(Request $request)
     {
         $validatedData = $request->validate([
-            'clear_ids'   => 'required|array|min:1',
+            'clear_ids' => 'required|array|min:1',
             'clear_ids.*' => 'integer|exists:policies,id',
             'treasury_id' => 'required|integer|exists:treasuries,id',
         ]);
@@ -244,8 +245,9 @@ class DriverExtraController extends Controller
             // Lock the chosen treasury once — it's the same for every policy in this batch
             $treasury = Treasury::lockForUpdate()->find($validatedData['treasury_id']);
 
-            if (!$treasury) {
+            if (! $treasury) {
                 DB::rollBack();
+
                 return response()->json([
                     'message' => 'الخزينة المحددة غير موجودة.',
                 ], 422);
@@ -264,6 +266,7 @@ class DriverExtraController extends Controller
 
             if ($policies->count() !== count($validatedData['clear_ids'])) {
                 DB::rollBack();
+
                 return response()->json([
                     'message' => 'One or more policies are already settled or not accessible.',
                 ], 422);
@@ -272,10 +275,11 @@ class DriverExtraController extends Controller
             foreach ($policies as $policy) {
                 $shipOrder = $policy->shipOrderData;
 
-                if (!$shipOrder) {
+                if (! $shipOrder) {
                     DB::rollBack();
+
                     return response()->json([
-                        'message' => 'لم يتم العثور على طلب الشحن الخاص بالوثيقة رقم #' . $policy->policy_number,
+                        'message' => 'لم يتم العثور على طلب الشحن الخاص بالوثيقة رقم #'.$policy->policy_number,
                     ], 422);
                 }
 
@@ -285,8 +289,9 @@ class DriverExtraController extends Controller
                 if ($netCents > 0) {
                     if ($balanceCents < $netCents) {
                         DB::rollBack();
+
                         return response()->json([
-                            'message' => 'الرصيد غير كافٍ في الخزينة (' . $treasury->name . ') لتسوية الوثيقة رقم #' . $policy->policy_number,
+                            'message' => 'الرصيد غير كافٍ في الخزينة ('.$treasury->name.') لتسوية الوثيقة رقم #'.$policy->policy_number,
                         ], 400);
                     }
 
@@ -295,7 +300,7 @@ class DriverExtraController extends Controller
                     $treasury->deductions()->create([
                         'user_id' => $user->id,
                         'amount' => Money::decimal($netCents),
-                        'reason' => 'تصفية وثيقة رقم #' . $policy->policy_number,
+                        'reason' => 'تصفية وثيقة رقم #'.$policy->policy_number,
                         'type' => 'transport_receipt',
                     ]);
                 } elseif ($netCents < 0) {
@@ -305,7 +310,7 @@ class DriverExtraController extends Controller
                     $treasury->deductions()->create([
                         'user_id' => $user->id,
                         'amount' => Money::decimal(-$netCents),
-                        'reason' => 'استرداد متبقي عهدة بعد تصفية وثيقة رقم #' . $policy->policy_number,
+                        'reason' => 'استرداد متبقي عهدة بعد تصفية وثيقة رقم #'.$policy->policy_number,
                         'type' => 'refund',
                     ]);
                 }
@@ -327,9 +332,10 @@ class DriverExtraController extends Controller
             return response()->json(['message' => 'Policies settled successfully'], 200);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'error' => 'Failed to settle policies',
-                'message' => $this->safeError($e)
+                'message' => $this->safeError($e),
             ], 500);
         }
     }

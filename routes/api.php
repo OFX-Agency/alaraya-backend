@@ -1,24 +1,24 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\Auth\AuthController;
-use App\Http\Controllers\RolePermissionController;
-use App\Http\Controllers\VehicleController;
-use App\Http\Controllers\DriversController;
 use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\DestinationController;
+use App\Http\Controllers\DriverExtraController;
+use App\Http\Controllers\DriversController;
 use App\Http\Controllers\FactoriesController;
-use App\Http\Controllers\ShippingLineController;
-use App\Http\Controllers\ShipOrderDataController;
 use App\Http\Controllers\OperatingOrderController;
 use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\ReportsController;
+use App\Http\Controllers\RolePermissionController;
+use App\Http\Controllers\ShipOrderDataController;
+use App\Http\Controllers\ShippingLineController;
 use App\Http\Controllers\TransportReceiptController;
 use App\Http\Controllers\TreasuryController;
 use App\Http\Controllers\TreasuryOperationsController;
-use App\Http\Controllers\DriverExtraController;
-use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\VehicleController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -32,7 +32,6 @@ use App\Http\Controllers\ActivityLogController;
 */
 
 Route::post('/login', [AuthController::class, 'login']);
-
 
 Route::middleware('auth:sanctum')->group(function () {
 
@@ -61,7 +60,6 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/roles/{id}/permissions', [RolePermissionController::class, 'updateRolePermissions']);
         });
     });
-
 
     Route::get('/offices', [VehicleController::class, 'offices']);
     Route::apiResource('vehicles', VehicleController::class);

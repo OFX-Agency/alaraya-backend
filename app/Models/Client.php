@@ -15,7 +15,7 @@ class Client extends Model
     protected $fillable = [
         'client_name',
         'contact_number',
-        'notes'
+        'notes',
     ];
 
     public function getActivitylogOptions(): LogOptions
@@ -29,7 +29,7 @@ class Client extends Model
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        $activity->description = class_basename($this) . " {$eventName}";
+        $activity->description = class_basename($this)." {$eventName}";
     }
 
     public function factories()

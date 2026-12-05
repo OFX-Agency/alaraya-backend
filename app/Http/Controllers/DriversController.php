@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Drivers;
+use Illuminate\Http\Request;
+
 class DriversController extends Controller
 {
     /**
@@ -11,8 +12,9 @@ class DriversController extends Controller
      */
     public function index()
     {
-        try{
+        try {
             $drivers = Drivers::all();
+
             return response()->json($drivers, 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve drivers'], 500);
@@ -33,6 +35,7 @@ class DriversController extends Controller
             ]);
 
             $driver = Drivers::create($validatedData);
+
             return response()->json($driver, 201);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to create driver'], 500);
@@ -55,6 +58,7 @@ class DriversController extends Controller
             ]);
 
             $driver->update($validatedData);
+
             return response()->json($driver, 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to update driver'], 500);
@@ -68,7 +72,7 @@ class DriversController extends Controller
     {
         $user = auth()->user();
         try {
-        if (!$user->hasRole('admin')) {
+            if (! $user->hasRole('admin')) {
                 return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
             }
             $driver = Drivers::findOrFail($id);
@@ -79,6 +83,7 @@ class DriversController extends Controller
                 return $blocked;
             }
             $driver->delete();
+
             return response()->json(['message' => 'Driver deleted successfully'], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to delete driver'], 500);

@@ -42,6 +42,7 @@ class VehicleController extends Controller
     {
         try {
             $vehicles = Vehicle::all();
+
             return response()->json($vehicles, 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve vehicles', 'message' => $this->safeError($e)], 500);
@@ -57,16 +58,17 @@ class VehicleController extends Controller
             $validatedData = $request->validate([
                 'vehicle_number' => 'required|string|unique:vehicles,vehicle_number',
                 'trailer_number' => 'nullable|string',
-                'badge_number'   => 'required|string',
-                'notes'          => 'nullable|string',
-                'type'           => 'nullable|string',
-                'office_name'    => 'nullable|string',
+                'badge_number' => 'required|string',
+                'notes' => 'nullable|string',
+                'type' => 'nullable|string',
+                'office_name' => 'nullable|string',
             ]);
             $vehicle = Vehicle::create(self::withOffice($validatedData));
+
             return response()->json(
                 [
                     'message' => 'Vehicle created successfully',
-                    'data'    => $vehicle
+                    'data' => $vehicle,
                 ],
                 201
             );
@@ -84,12 +86,12 @@ class VehicleController extends Controller
             $vehicle = Vehicle::findOrFail($id);
 
             $validatedData = $request->validate([
-                'vehicle_number' => 'sometimes|required|string|unique:vehicles,vehicle_number,' . $vehicle->id,
+                'vehicle_number' => 'sometimes|required|string|unique:vehicles,vehicle_number,'.$vehicle->id,
                 'trailer_number' => 'sometimes|nullable|string',
-                'badge_number'   => 'sometimes|required|string',
-                'notes'          => 'sometimes|nullable|string',
-                'type'           => 'sometimes|nullable|string',
-                'office_name'    => 'sometimes|nullable|string',
+                'badge_number' => 'sometimes|required|string',
+                'notes' => 'sometimes|nullable|string',
+                'type' => 'sometimes|nullable|string',
+                'office_name' => 'sometimes|nullable|string',
             ]);
 
             $vehicle->update(self::withOffice($validatedData, $vehicle));
@@ -97,7 +99,7 @@ class VehicleController extends Controller
             return response()->json(
                 [
                     'message' => 'Vehicle updated successfully',
-                    'data'    => $vehicle
+                    'data' => $vehicle,
                 ],
                 200
             );
@@ -113,7 +115,7 @@ class VehicleController extends Controller
     {
         try {
             $user = auth()->user();
-            if (!$user->hasRole('admin')) {
+            if (! $user->hasRole('admin')) {
                 return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
             }
             $vehicle = Vehicle::findOrFail($id);
@@ -124,6 +126,7 @@ class VehicleController extends Controller
                 return $blocked;
             }
             $vehicle->delete();
+
             return response()->json(['message' => 'Vehicle deleted successfully'], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to delete vehicle', 'message' => $this->safeError($e)], 500);

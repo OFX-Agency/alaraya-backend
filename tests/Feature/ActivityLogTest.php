@@ -8,9 +8,9 @@ use App\Models\Drivers;
 use App\Models\Treasury;
 use App\Models\User;
 use App\Models\Vehicle;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Activity;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
@@ -63,10 +63,10 @@ class ActivityLogTest extends TestCase
         parent::setUp();
 
         $user = User::create([
-            'full_name'    => 'Activity Log Tester',
-            'user_name'    => 'activity_tester',
-            'email'        => 'activity-tester@test.local',
-            'password'     => bcrypt('TestPassword123!'),
+            'full_name' => 'Activity Log Tester',
+            'user_name' => 'activity_tester',
+            'email' => 'activity-tester@test.local',
+            'password' => bcrypt('TestPassword123!'),
             'phone_number' => '01099999999',
         ]);
 
@@ -85,13 +85,13 @@ class ActivityLogTest extends TestCase
     protected function tearDown(): void
     {
         // 1. Remove activity_log rows
-        if (!empty($this->activityIds)) {
+        if (! empty($this->activityIds)) {
             Activity::whereIn('id', $this->activityIds)->delete();
         }
 
         // 2. Remove model records
         foreach ($this->createdIds as $modelClass => $ids) {
-            if (!empty($ids)) {
+            if (! empty($ids)) {
                 $modelClass::whereIn('id', array_values($ids))->delete();
             }
         }
@@ -128,24 +128,24 @@ class ActivityLogTest extends TestCase
 
     private function printLog(string $label, Activity $log): void
     {
-        $props   = $log->properties->toArray();
+        $props = $log->properties->toArray();
         $newVals = $props['attributes'] ?? [];
         $oldVals = $props['old'] ?? [];
 
         echo PHP_EOL;
-        echo "  {$label}" . PHP_EOL;
-        echo "  ├── ID:          #{$log->id}" . PHP_EOL;
-        echo "  ├── Log Name:    {$log->log_name}" . PHP_EOL;
-        echo "  ├── Event:       {$log->event}" . PHP_EOL;
-        echo "  ├── Description: {$log->description}" . PHP_EOL;
-        echo "  ├── Subject:     " . class_basename($log->subject_type) . " #{$log->subject_id}" . PHP_EOL;
-        echo "  ├── Causer:      " . ($log->causer_id ? "User #{$log->causer_id}" : 'NULL') . PHP_EOL;
+        echo "  {$label}".PHP_EOL;
+        echo "  ├── ID:          #{$log->id}".PHP_EOL;
+        echo "  ├── Log Name:    {$log->log_name}".PHP_EOL;
+        echo "  ├── Event:       {$log->event}".PHP_EOL;
+        echo "  ├── Description: {$log->description}".PHP_EOL;
+        echo '  ├── Subject:     '.class_basename($log->subject_type)." #{$log->subject_id}".PHP_EOL;
+        echo '  ├── Causer:      '.($log->causer_id ? "User #{$log->causer_id}" : 'NULL').PHP_EOL;
 
-        if (!empty($oldVals)) {
-            echo "  ├── Old:  " . json_encode($oldVals, JSON_UNESCAPED_UNICODE) . PHP_EOL;
+        if (! empty($oldVals)) {
+            echo '  ├── Old:  '.json_encode($oldVals, JSON_UNESCAPED_UNICODE).PHP_EOL;
         }
-        if (!empty($newVals)) {
-            echo "  └── New:  " . json_encode($newVals, JSON_UNESCAPED_UNICODE) . PHP_EOL;
+        if (! empty($newVals)) {
+            echo '  └── New:  '.json_encode($newVals, JSON_UNESCAPED_UNICODE).PHP_EOL;
         }
         echo PHP_EOL;
     }
@@ -160,9 +160,9 @@ class ActivityLogTest extends TestCase
         $this->actingAs($this->causer());
 
         $client = Client::create([
-            'client_name'    => 'Test Client — Activity Log',
+            'client_name' => 'Test Client — Activity Log',
             'contact_number' => '0501234567',
-            'notes'          => 'Created by activity log test',
+            'notes' => 'Created by activity log test',
         ]);
         $this->track(Client::class, $client->id);
         $this->snapshotLogs();
@@ -191,16 +191,16 @@ class ActivityLogTest extends TestCase
         $this->actingAs($this->causer());
 
         $client = Client::create([
-            'client_name'    => 'Update Test Client',
+            'client_name' => 'Update Test Client',
             'contact_number' => '0501111111',
-            'notes'          => 'Before update',
+            'notes' => 'Before update',
         ]);
         $this->track(Client::class, $client->id);
         $this->snapshotLogs();
 
         $client->update([
             'client_name' => 'Updated Client Name',
-            'notes'       => 'After update',
+            'notes' => 'After update',
         ]);
         $this->snapshotLogs();
 
@@ -230,9 +230,9 @@ class ActivityLogTest extends TestCase
         $this->actingAs($this->causer());
 
         $client = Client::create([
-            'client_name'    => 'Delete Test Client',
+            'client_name' => 'Delete Test Client',
             'contact_number' => '0509999999',
-            'notes'          => 'Will be deleted',
+            'notes' => 'Will be deleted',
         ]);
         $clientId = $client->id;
         // Don't track — we will delete it right now
@@ -262,10 +262,10 @@ class ActivityLogTest extends TestCase
 
         // CREATE
         $driver = Drivers::create([
-            'driver_name'           => 'Test Driver — Log',
-            'phone_number'          => '0501234560',
+            'driver_name' => 'Test Driver — Log',
+            'phone_number' => '0501234560',
             'identification_number' => 'ID-TEST-001',
-            'license_number'        => 'LIC-TEST-001',
+            'license_number' => 'LIC-TEST-001',
         ]);
         $driverId = $driver->id;
         $this->track(Drivers::class, $driverId);
@@ -298,7 +298,7 @@ class ActivityLogTest extends TestCase
         // Remove from cleanup — already deleted
         $this->createdIds[Drivers::class] = array_filter(
             $this->createdIds[Drivers::class] ?? [],
-            fn($id) => $id !== $driverId
+            fn ($id) => $id !== $driverId
         );
 
         $deleteLog = $this->latestLog(Drivers::class, $driverId, 'deleted');
@@ -320,10 +320,10 @@ class ActivityLogTest extends TestCase
         $vehicle = Vehicle::create([
             'vehicle_number' => 'VEH-TEST-001',
             'trailer_number' => 'TRL-TEST-001',
-            'badge_number'   => 'BADGE-001',
-            'notes'          => 'Test vehicle',
-            'type'           => 'truck',
-            'office_name'    => 'Test Office',
+            'badge_number' => 'BADGE-001',
+            'notes' => 'Test vehicle',
+            'type' => 'truck',
+            'office_name' => 'Test Office',
         ]);
         $vehicleId = $vehicle->id;
         $this->track(Vehicle::class, $vehicleId);
@@ -352,7 +352,7 @@ class ActivityLogTest extends TestCase
         $this->snapshotLogs();
         $this->createdIds[Vehicle::class] = array_filter(
             $this->createdIds[Vehicle::class] ?? [],
-            fn($id) => $id !== $vehicleId
+            fn ($id) => $id !== $vehicleId
         );
 
         $deleteLog = $this->latestLog(Vehicle::class, $vehicleId, 'deleted');
@@ -372,7 +372,7 @@ class ActivityLogTest extends TestCase
         $this->actingAs($this->causer());
 
         $treasury = Treasury::create([
-            'name'    => 'Test Treasury — Log',
+            'name' => 'Test Treasury — Log',
             'is_main' => false,
             'balance' => 0.00,
         ]);
@@ -411,8 +411,8 @@ class ActivityLogTest extends TestCase
 
         $destination = Destination::create([
             'destination_name' => 'Test Destination — Log',
-            'noloan_code'      => 'NL-TEST-001',
-            'notes'            => 'Test destination',
+            'noloan_code' => 'NL-TEST-001',
+            'notes' => 'Test destination',
         ]);
         $destId = $destination->id;
         $this->track(Destination::class, $destId);
@@ -437,7 +437,7 @@ class ActivityLogTest extends TestCase
         $this->snapshotLogs();
         $this->createdIds[Destination::class] = array_filter(
             $this->createdIds[Destination::class] ?? [],
-            fn($id) => $id !== $destId
+            fn ($id) => $id !== $destId
         );
 
         $deleteLog = $this->latestLog(Destination::class, $destId, 'deleted');
@@ -457,7 +457,7 @@ class ActivityLogTest extends TestCase
         $this->actingAs($this->causer());
 
         $client = Client::create([
-            'client_name'    => 'No Change Client',
+            'client_name' => 'No Change Client',
             'contact_number' => '0500000011',
         ]);
         $this->track(Client::class, $client->id);
@@ -480,7 +480,7 @@ class ActivityLogTest extends TestCase
             'dontSubmitEmptyLogs() failed: a log was created for a no-op save().'
         );
 
-        echo PHP_EOL . '  ✅ No-op save() → ZERO new log entries (dontSubmitEmptyLogs works).' . PHP_EOL;
+        echo PHP_EOL.'  ✅ No-op save() → ZERO new log entries (dontSubmitEmptyLogs works).'.PHP_EOL;
     }
 
     // =========================================================================
@@ -494,10 +494,10 @@ class ActivityLogTest extends TestCase
 
         $uid = uniqid('usrtst_', true);
         $sensitiveUser = User::create([
-            'full_name'    => 'Sensitive User',
-            'user_name'    => substr($uid, 0, 30),
-            'email'        => substr($uid, 0, 20) . '@test.local',
-            'password'     => bcrypt('SuperSecret123!'),
+            'full_name' => 'Sensitive User',
+            'user_name' => substr($uid, 0, 30),
+            'email' => substr($uid, 0, 20).'@test.local',
+            'password' => bcrypt('SuperSecret123!'),
             'phone_number' => substr(preg_replace('/[^0-9]/', '', $uid), 0, 11),
         ]);
         $this->snapshotLogs();
@@ -527,7 +527,7 @@ class ActivityLogTest extends TestCase
     {
         // Intentionally NO actingAs() call
         $client = Client::create([
-            'client_name'    => 'Unauthenticated Client',
+            'client_name' => 'Unauthenticated Client',
             'contact_number' => '0509876000',
         ]);
         $this->track(Client::class, $client->id);
@@ -538,7 +538,7 @@ class ActivityLogTest extends TestCase
         $this->assertNotNull($log);
         $this->assertNull($log->causer_id, 'causer_id must be NULL when no user is authenticated.');
 
-        echo PHP_EOL . '  ✅ Unauthenticated operation → causer_id is NULL.' . PHP_EOL;
+        echo PHP_EOL.'  ✅ Unauthenticated operation → causer_id is NULL.'.PHP_EOL;
     }
 
     // =========================================================================
@@ -572,29 +572,29 @@ class ActivityLogTest extends TestCase
             ->get();
 
         echo PHP_EOL;
-        echo '  ┌─────────────────────────────────────────────────────────────────────────────┐' . PHP_EOL;
-        echo '  │           ACTIVITY LOG — ROWS STORED IN DATABASE (this test run)            │' . PHP_EOL;
-        echo '  └─────────────────────────────────────────────────────────────────────────────┘' . PHP_EOL;
+        echo '  ┌─────────────────────────────────────────────────────────────────────────────┐'.PHP_EOL;
+        echo '  │           ACTIVITY LOG — ROWS STORED IN DATABASE (this test run)            │'.PHP_EOL;
+        echo '  └─────────────────────────────────────────────────────────────────────────────┘'.PHP_EOL;
         echo PHP_EOL;
         echo sprintf(
             "  %-6s %-12s %-35s %-12s %s\n",
             'ID', 'EVENT', 'SUBJECT', 'CAUSER', 'LOG_NAME'
         );
-        echo '  ' . str_repeat('─', 82) . PHP_EOL;
+        echo '  '.str_repeat('─', 82).PHP_EOL;
 
         foreach ($logs as $log) {
             echo sprintf(
                 "  %-6d %-12s %-35s %-12s %s\n",
                 $log->id,
                 $log->event ?? 'n/a',
-                class_basename($log->subject_type ?? '') . ' #' . $log->subject_id,
+                class_basename($log->subject_type ?? '').' #'.$log->subject_id,
                 $log->causer_id ?? 'NULL',
                 $log->log_name
             );
         }
 
-        echo '  ' . str_repeat('─', 82) . PHP_EOL;
-        echo "  Total rows: {$logs->count()}" . PHP_EOL;
+        echo '  '.str_repeat('─', 82).PHP_EOL;
+        echo "  Total rows: {$logs->count()}".PHP_EOL;
         echo PHP_EOL;
 
         $this->assertGreaterThan(0, $logs->count(), 'Expected at least one activity_log row.');
@@ -610,7 +610,7 @@ class ActivityLogTest extends TestCase
         $this->actingAs($this->causer());
 
         $client = Client::create([
-            'client_name'    => 'API Test Client',
+            'client_name' => 'API Test Client',
             'contact_number' => '0507777777',
         ]);
         $this->track(Client::class, $client->id);
@@ -632,13 +632,13 @@ class ActivityLogTest extends TestCase
                         'causer_id',
                         'properties',
                         'created_at',
-                        'causer' => ['id', 'full_name', 'user_name', 'email']
-                    ]
+                        'causer' => ['id', 'full_name', 'user_name', 'email'],
+                    ],
                 ],
-                'total'
+                'total',
             ]);
 
-        echo PHP_EOL . '  ✅ API GET /api/activity-logs returned valid paginated JSON.' . PHP_EOL;
+        echo PHP_EOL.'  ✅ API GET /api/activity-logs returned valid paginated JSON.'.PHP_EOL;
     }
 
     // =========================================================================
@@ -661,10 +661,9 @@ class ActivityLogTest extends TestCase
                 'total_activities',
                 'events_breakdown',
                 'categories_breakdown',
-                'recent_activities'
+                'recent_activities',
             ]);
 
-        echo PHP_EOL . '  ✅ API GET /api/activity-logs/log-names & /stats returned 200 OK.' . PHP_EOL;
+        echo PHP_EOL.'  ✅ API GET /api/activity-logs/log-names & /stats returned 200 OK.'.PHP_EOL;
     }
 }
-

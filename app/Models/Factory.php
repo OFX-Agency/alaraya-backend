@@ -11,6 +11,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 class Factory extends Model
 {
     use HasFactory, LogsActivity;
+
     protected $fillable = [
         'factory_name',
         'client_id',
@@ -33,8 +34,9 @@ class Factory extends Model
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        $activity->description = class_basename($this) . " {$eventName}";
+        $activity->description = class_basename($this)." {$eventName}";
     }
+
     public function client()
     {
         return $this->belongsTo(Client::class);

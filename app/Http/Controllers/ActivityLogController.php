@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Spatie\Activitylog\Models\Activity;
 use Illuminate\Support\Facades\DB;
+use Spatie\Activitylog\Models\Activity;
 
 class ActivityLogController extends Controller
 {
@@ -31,7 +31,7 @@ class ActivityLogController extends Controller
                 'causer' => function ($q) {
                     $q->select('id', 'full_name', 'user_name', 'email');
                 },
-                'subject'
+                'subject',
             ]);
 
             // Filter by log_name
@@ -52,8 +52,8 @@ class ActivityLogController extends Controller
             // Filter by subject_type (supports full namespace or basename e.g. "Client" or "App\Models\Client")
             if ($request->filled('subject_type')) {
                 $type = $request->input('subject_type');
-                if (!str_contains($type, '\\')) {
-                    $type = 'App\\Models\\' . ucfirst($type);
+                if (! str_contains($type, '\\')) {
+                    $type = 'App\\Models\\'.ucfirst($type);
                 }
                 $query->where('subject_type', $type);
             }
@@ -86,7 +86,7 @@ class ActivityLogController extends Controller
             $sortDir = strtolower($request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
 
             $allowedSorts = ['id', 'log_name', 'event', 'created_at', 'causer_id'];
-            if (!in_array($sortBy, $allowedSorts)) {
+            if (! in_array($sortBy, $allowedSorts)) {
                 $sortBy = 'id';
             }
 
@@ -100,7 +100,7 @@ class ActivityLogController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to retrieve activity logs',
-                'message' => $this->safeError($e)
+                'message' => $this->safeError($e),
             ], 500);
         }
     }
@@ -115,7 +115,7 @@ class ActivityLogController extends Controller
                 'causer' => function ($q) {
                     $q->select('id', 'full_name', 'user_name', 'email');
                 },
-                'subject'
+                'subject',
             ])->findOrFail($id);
 
             return response()->json($activity, 200);
@@ -136,7 +136,7 @@ class ActivityLogController extends Controller
                 ->values();
 
             return response()->json([
-                'log_names' => $logNames
+                'log_names' => $logNames,
             ], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve log names'], 500);
@@ -162,7 +162,7 @@ class ActivityLogController extends Controller
             $recentActivities = Activity::with([
                 'causer' => function ($q) {
                     $q->select('id', 'full_name', 'user_name', 'email');
-                }
+                },
             ])
                 ->latest('id')
                 ->limit(5)
@@ -172,7 +172,7 @@ class ActivityLogController extends Controller
                 'total_activities' => $totalActivities,
                 'events_breakdown' => $eventsCount,
                 'categories_breakdown' => $logNamesCount,
-                'recent_activities' => $recentActivities
+                'recent_activities' => $recentActivities,
             ], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve activity stats'], 500);
@@ -182,6 +182,7 @@ class ActivityLogController extends Controller
     public function getLogs()
     {
         $logs = Activity::latest()->with('causer')->get();
+
         return response()->json($logs);
     }
 }

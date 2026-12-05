@@ -15,8 +15,7 @@ use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable, HasRoles, SoftDeletes, LogsActivity;
-
+    use HasApiTokens, HasFactory, HasRoles, LogsActivity, Notifiable, SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -42,10 +41,11 @@ class User extends Authenticatable
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        $activity->description = class_basename($this) . " {$eventName}";
+        $activity->description = class_basename($this)." {$eventName}";
     }
 
-    public function treasuries(){
+    public function treasuries()
+    {
         return $this->belongsToMany(Treasury::class, 'treasury_user');
     }
 
@@ -53,6 +53,7 @@ class User extends Authenticatable
     {
         return $this->hasMany(Policy::class, 'user_id');
     }
+
     public function settled_policies()
     {
         return $this->hasMany(Policy::class, 'settled_user');

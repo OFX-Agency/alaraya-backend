@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Client;
+use Illuminate\Http\Request;
 
 class ClientsController extends Controller
 {
@@ -14,17 +14,18 @@ class ClientsController extends Controller
     {
         try {
             $clients = Client::all();
+
             return response()->json($clients, 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve clients'], 500);
         }
     }
 
-
     public function show(string $id)
     {
         try {
             $client = Client::with('factories')->findOrFail($id);
+
             return response()->json($client, 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Client not found'], 404);
@@ -43,15 +44,16 @@ class ClientsController extends Controller
                 'notes' => 'nullable|string',
             ]);
             $client = Client::create($validatedData);
+
             return response()->json(
                 [
                     'message' => 'Client created successfully',
-                    'client' => $client
+                    'client' => $client,
                 ],
                 201
             );
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to create client: '. $this->safeError($e)], 500);
+            return response()->json(['error' => 'Failed to create client: '.$this->safeError($e)], 500);
         }
     }
 
@@ -63,15 +65,16 @@ class ClientsController extends Controller
         try {
             $client = Client::findOrFail($id);
             $validatedData = $request->validate([
-                'client_name' => 'sometimes|required|string|max:255|unique:clients,client_name,' . $id,
-                'contact_number' => 'sometimes|required|string|max:20|unique:clients,contact_number,' . $id,
+                'client_name' => 'sometimes|required|string|max:255|unique:clients,client_name,'.$id,
+                'contact_number' => 'sometimes|required|string|max:20|unique:clients,contact_number,'.$id,
                 'notes' => 'nullable|string',
             ]);
             $client->update($validatedData);
+
             return response()->json(
                 [
                     'message' => 'Client updated successfully',
-                    'client' => $client
+                    'client' => $client,
                 ],
                 200
             );
@@ -88,9 +91,9 @@ class ClientsController extends Controller
         $user = auth()->user();
         try {
 
-        if (!$user->hasRole('admin')) {
-            return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
-        }
+            if (! $user->hasRole('admin')) {
+                return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
+            }
             $client = Client::findOrFail($id);
             if ($blocked = $this->refuseIfInUse([
                 'أوامر الشحن' => $client->shipLineClients()->exists(),
@@ -99,6 +102,7 @@ class ClientsController extends Controller
                 return $blocked;
             }
             $client->delete();
+
             return response()->json(['message' => 'Client deleted successfully'], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to delete client'], 500);

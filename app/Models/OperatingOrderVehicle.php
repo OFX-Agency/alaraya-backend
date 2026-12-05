@@ -18,6 +18,7 @@ class OperatingOrderVehicle extends Model
     {
         return $this->belongsTo(OperatingOrder::class);
     }
+
     public function vehicle()
     {
         return $this->belongsTo(Vehicle::class);

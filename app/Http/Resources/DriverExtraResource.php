@@ -21,7 +21,7 @@ class DriverExtraResource extends JsonResource
             'extra_type' => $this->extra_type,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
-            
+
             // Relationship
             'vehicle_driver_assignment' => $this->when($this->relationLoaded('vehicleDriverAssignment'), function () {
                 return [
@@ -51,13 +51,13 @@ class DriverExtraResource extends JsonResource
                     'policy' => $this->when($this->vehicleDriverAssignment->relationLoaded('policy'), function () {
                         return [
                             'id' => $this->vehicleDriverAssignment->policy->id,
-                            'policy_number' => $this->vehicleDriverAssignment->policy->policy_number
+                            'policy_number' => $this->vehicleDriverAssignment->policy->policy_number,
                         ];
                     }),
                     'ship_order_data' => $this->when($this->vehicleDriverAssignment->relationLoaded('policy') && $this->vehicleDriverAssignment->policy->relationLoaded('shipOrderData'), function () {
                         return [
                             'id' => $this->vehicleDriverAssignment->policy->shipOrderData->id,
-                            'ship_order_number' => $this->vehicleDriverAssignment->policy->shipOrderData->order_number
+                            'ship_order_number' => $this->vehicleDriverAssignment->policy->shipOrderData->order_number,
                         ];
                     }),
                 ];

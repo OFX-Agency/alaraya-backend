@@ -9,12 +9,12 @@ class OperatingOrderDriver extends Model
 {
     use HasFactory;
 
-        protected $fillable = [
+    protected $fillable = [
         'operating_order_id',
         'driver_id',
     ];
 
-        public function operatingOrder()
+    public function operatingOrder()
     {
         return $this->belongsTo(OperatingOrder::class);
     }

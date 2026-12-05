@@ -4,12 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreOperatingOrderRequest;
 use App\Http\Requests\UpdateOperatingOrderRequest;
-use Illuminate\Http\Request;
 use App\Models\OperatingOrder;
-use App\Models\ShipOrderData;
-use App\Models\OperatingOrderVehicle;
 use App\Models\OperatingOrderDriver;
+use App\Models\OperatingOrderVehicle;
+use App\Models\ShipOrderData;
 use App\Models\TorrentContainer;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -37,7 +37,7 @@ class OperatingOrderController extends Controller
                 'torrentContainers.container',
             ]);
 
-            if (!($user->can('view_any operation_orders') || $user->hasRole('admin'))) {
+            if (! ($user->can('view_any operation_orders') || $user->hasRole('admin'))) {
                 $query->whereHas('shipOrderData.treasuries', function ($q) use ($user) {
                     $q->whereIn('treasuries.id', $user->treasuries->pluck('id'));
                 });
@@ -121,6 +121,7 @@ class OperatingOrderController extends Controller
                 $image = $request->file('release_and_assignment_image')->store('release_and_assignment_images', 'public');
                 $validatedData['release_and_assignment_image'] = URL::to(Storage::url($image));
             }
+
             return DB::transaction(function () use ($validatedData) {
                 // One operating order per ship order. A second save (e.g. a double click) gets
                 // the existing one back instead of creating a duplicate. Locking the ship order
@@ -151,7 +152,6 @@ class OperatingOrderController extends Controller
                     'release_and_assignment_image' => $validatedData['release_and_assignment_image'] ?? null,
                     'release_and_assignment_requirements' => $validatedData['release_and_assignment_requirements'] ?? null,
                 ]);
-
 
                 // Attach Drivers
                 if (isset($validatedData['driver_ids'])) {
@@ -191,13 +191,13 @@ class OperatingOrderController extends Controller
                         'drivers.driver',
                         'vehicles.vehicle',
                         'torrentContainers.container',
-                    ])
+                    ]),
                 ], 201);
             });
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to create operating order',
-                'message' => $this->safeError($e)
+                'message' => $this->safeError($e),
             ], 500);
         }
     }
@@ -312,17 +312,16 @@ class OperatingOrderController extends Controller
                         'drivers.driver',
                         'vehicles.vehicle',
                         'torrentContainers.container',
-                    ])
+                    ]),
                 ]);
             });
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to update operating order',
-                'message' => $this->safeError($e)
+                'message' => $this->safeError($e),
             ], 500);
         }
     }
-
 
     /**
      * Remove the specified resource from storage.
@@ -332,7 +331,7 @@ class OperatingOrderController extends Controller
         $user = auth()->user();
         try {
 
-            if (!$user->hasRole('admin')) {
+            if (! $user->hasRole('admin')) {
                 return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
             }
             $order = OperatingOrder::findOrFail($operating_order);
@@ -345,12 +344,12 @@ class OperatingOrderController extends Controller
             });
 
             return response()->json([
-                'message' => 'Operating order deleted successfully'
+                'message' => 'Operating order deleted successfully',
             ]);
         } catch (\Exception $e) {
             return response()->json([
                 'error' => 'Failed to delete operating order',
-                'message' => $this->safeError($e)
+                'message' => $this->safeError($e),
             ], 500);
         }
     }

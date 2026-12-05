@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\ShippingLine;
+use Illuminate\Http\Request;
+
 class ShippingLineController extends Controller
 {
     /**
@@ -13,6 +14,7 @@ class ShippingLineController extends Controller
     {
         try {
             $shippingLines = ShippingLine::all();
+
             return response()->json($shippingLines, 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve shipping lines'], 500);
@@ -24,18 +26,19 @@ class ShippingLineController extends Controller
      */
     public function store(Request $request)
     {
-        try{
+        try {
             $validatedData = $request->validate([
                 'shipping_line_name' => 'required|string|max:255',
-                'contact_info'       => 'nullable|string',
-                'notes'              => 'nullable|string',
+                'contact_info' => 'nullable|string',
+                'notes' => 'nullable|string',
             ]);
             $shippingLine = ShippingLine::create($validatedData);
+
             return response()->json([
                 'message' => 'Shipping line created successfully',
-                'data' => $shippingLine
+                'data' => $shippingLine,
             ], 201);
-        }catch(\Exception $e){
+        } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to create shipping line'], 500);
         }
     }
@@ -49,13 +52,14 @@ class ShippingLineController extends Controller
             $shippingLine = ShippingLine::findOrFail($id);
             $validatedData = $request->validate([
                 'shipping_line_name' => 'sometimes|string|max:255',
-                'contact_info'       => 'sometimes|string',
-                'notes'              => 'sometimes|string',
+                'contact_info' => 'sometimes|string',
+                'notes' => 'sometimes|string',
             ]);
             $shippingLine->update($validatedData);
+
             return response()->json([
                 'message' => 'Shipping line updated successfully',
-                'data' => $shippingLine
+                'data' => $shippingLine,
             ], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to update shipping line'], 500);
@@ -68,7 +72,7 @@ class ShippingLineController extends Controller
     public function destroy(string $id)
     {
         $user = auth()->user();
-        if (!$user->hasRole('admin')) {
+        if (! $user->hasRole('admin')) {
             return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
         }
         try {
@@ -79,6 +83,7 @@ class ShippingLineController extends Controller
                 return $blocked;
             }
             $shippingLine->delete();
+
             return response()->json(['message' => 'Shipping line deleted successfully'], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to delete shipping line'], 500);

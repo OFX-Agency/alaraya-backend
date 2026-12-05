@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StorePolicyRequest;
+use App\Http\Requests\UpdatePolicyRequest;
 use App\Models\Policy;
 use App\Models\ShipOrderData;
-use App\Models\VehicleDriverAssignment;
-use App\Models\TreasuryDeduction;
 use App\Models\TransportReceipt;
+use App\Models\TreasuryDeduction;
+use App\Models\VehicleDriverAssignment;
 use App\Services\ReceiptAccounting as Money;
 use App\Support\UniqueNumber;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use App\Http\Requests\StorePolicyRequest;
-use App\Http\Requests\UpdatePolicyRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -42,7 +42,7 @@ class PolicyController extends Controller
                 'user',
             ]);
 
-            if (!($user->can('view_any policies') || $user->hasRole('admin'))) {
+            if (! ($user->can('view_any policies') || $user->hasRole('admin'))) {
                 $query->whereHas('shipOrderData.treasuries', function ($q) use ($user) {
                     $q->whereIn('treasuries.id', $user->treasuries->pluck('id'));
                 });
@@ -80,13 +80,14 @@ class PolicyController extends Controller
 
             return response()->json($policies);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to retrieve policies: ' . $this->safeError($e)], 500);
+            return response()->json(['error' => 'Failed to retrieve policies: '.$this->safeError($e)], 500);
         }
     }
 
     public function create()
     {
         $shipOrderData = ShipOrderData::with(['policies'])->get();
+
         return response()->json($shipOrderData);
     }
 
@@ -98,10 +99,10 @@ class PolicyController extends Controller
             $shipOrderData = ShipOrderData::findOrFail($validated['ship_order_data_id']);
             self::authorizeOrder($request->user(), $shipOrderData->id);
 
-            if (!$shipOrderData->canCreateMorePolicies()) {
+            if (! $shipOrderData->canCreateMorePolicies()) {
                 return response()->json([
-                    'message' => 'Cannot create more policies. Maximum limit of ' . $shipOrderData->transfers_count . ' policies reached.',
-                    'remaining_slots' => $shipOrderData->remainingPolicySlots()
+                    'message' => 'Cannot create more policies. Maximum limit of '.$shipOrderData->transfers_count.' policies reached.',
+                    'remaining_slots' => $shipOrderData->remainingPolicySlots(),
                 ], 422);
             }
 
@@ -113,10 +114,8 @@ class PolicyController extends Controller
                 'covenant_amount',
                 'policy_type',
                 'policy_aging_date',
-                'policy_loading_date'
+                'policy_loading_date',
             ]);
-
-
 
             $policyData['user_id'] = auth()->id(); // Assuming you want to associate the policy with the authenticated user
             // The bill number is generated on save; retry with a fresh one if another bill
@@ -132,7 +131,7 @@ class PolicyController extends Controller
                         DB::rollBack();
 
                         return response()->json([
-                            'message' => 'الرصيد غير كافٍ في الخزينة'
+                            'message' => 'الرصيد غير كافٍ في الخزينة',
                         ], 400);
                     }
 
@@ -171,7 +170,7 @@ class PolicyController extends Controller
 
             return response()->json([
                 'message' => 'Policy created successfully with vehicle assignments and containers',
-                'policy' => $policy->load(['shipOrderData', 'operatingOrder', 'vehicleDriverAssignments.vehicle', 'vehicleDriverAssignments.driver', 'vehicleDriverAssignments.shipContainers', 'user'])
+                'policy' => $policy->load(['shipOrderData', 'operatingOrder', 'vehicleDriverAssignments.vehicle', 'vehicleDriverAssignments.driver', 'vehicleDriverAssignments.shipContainers', 'user']),
             ], 201);
         } catch (ValidationException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             DB::rollBack();
@@ -179,6 +178,7 @@ class PolicyController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             report($e);
+
             return response()->json([
                 'message' => 'Failed to create policy',
                 'error' => 'تعذر إنشاء البوليصة، لم يتم تنفيذ أي تغيير.',
@@ -207,7 +207,7 @@ class PolicyController extends Controller
             'vehicleDriverAssignments.vehicle',
             'vehicleDriverAssignments.driver',
             'vehicleDriverAssignments.shipContainers',
-            'user'
+            'user',
         ])->findOrFail($id);
         self::authorizeOrder(auth()->user(), $policy->ship_order_data_id);
 
@@ -218,6 +218,7 @@ class PolicyController extends Controller
     {
         $policy = Policy::with(['shipOrderData', 'operatingOrder'])->findOrFail($id);
         self::authorizeOrder(auth()->user(), $policy->ship_order_data_id);
+
         return response()->json($policy);
     }
 
@@ -440,11 +441,11 @@ class PolicyController extends Controller
     public function destroy(string $id)
     {
         $user = auth()->user();
-        if (!$user->hasRole('admin')) {
+        if (! $user->hasRole('admin')) {
             return response()->json(['error' => 'ليس لديك صلاحية لتنفيذ هذه العملية.'], 403);
         }
         $policy = Policy::find($id);
-        if (!$policy) {
+        if (! $policy) {
             return response()->json(['message' => 'البوليصة غير موجودة أو تم حذفها بالفعل.'], 404);
         }
         try {
@@ -452,8 +453,9 @@ class PolicyController extends Controller
             // Lock order used by every receipt flow: order, then policy/receipts, then treasury.
             ShipOrderData::lockForUpdate()->find($policy->ship_order_data_id);
             $policy = Policy::lockForUpdate()->find($id);
-            if (!$policy) {
+            if (! $policy) {
                 DB::rollBack();
+
                 return response()->json(['message' => 'البوليصة غير موجودة أو تم حذفها بالفعل.'], 404);
             }
 
@@ -464,10 +466,12 @@ class PolicyController extends Controller
                 ->lockForUpdate()->get();
             if ($receipts->isNotEmpty() && $policy->settled) {
                 DB::rollBack();
+
                 return response()->json(['message' => 'لا يمكن حذف بوليصة تمت تصفيتها ولها إيصالات نقل.'], 409);
             }
-            if ($receipts->contains(fn ($receipt) => !$receipt->treasury_id)) {
+            if ($receipts->contains(fn ($receipt) => ! $receipt->treasury_id)) {
                 DB::rollBack();
+
                 return response()->json(['message' => 'للبوليصة إيصال نقل قديم غير مرتبط بخزنة، ويجب تسويته يدوياً قبل الحذف.'], 409);
             }
             $reversedCents = 0;
@@ -488,7 +492,7 @@ class PolicyController extends Controller
                 $treasury->deductions()->create([
                     'user_id' => $policy->user_id,
                     'amount' => Money::decimal($covenantCents),
-                    'reason' => 'Refund for deleted policy #' . $policy->policy_number,
+                    'reason' => 'Refund for deleted policy #'.$policy->policy_number,
                     'type' => 'refund',
                 ]);
             }
@@ -499,6 +503,7 @@ class PolicyController extends Controller
             $policy->delete();
 
             DB::commit();
+
             return response()->json([
                 'message' => 'Policy and related vehicle assignments deleted successfully',
                 'reversed_receipts' => $receipts->count(),
@@ -506,13 +511,16 @@ class PolicyController extends Controller
             ]);
         } catch (ValidationException $e) {
             DB::rollBack();
+
             return response()->json(['message' => collect($e->errors())->flatten()->first() ?? $e->getMessage(), 'errors' => $e->errors()], 422);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             DB::rollBack();
+
             return response()->json(['message' => $e->getMessage() ?: 'غير مصرح بهذه العملية.'], $e->getStatusCode());
         } catch (\Exception $e) {
             DB::rollBack();
             \Log::error('Policy delete failed', ['policy_id' => $id, 'message' => $e->getMessage()]);
+
             return response()->json([
                 'error' => 'Failed to delete policy',
                 'message' => 'تعذر حذف البوليصة، لم يتم تنفيذ أي تغيير. حاول مرة أخرى.',
@@ -529,19 +537,21 @@ class PolicyController extends Controller
             $query->where('id', $shipOrderId);
         })->with(['vehicle', 'driver', 'shipContainers'])->first();
 
-        if (!$assignment) {
+        if (! $assignment) {
             return response()->json([
-                'message' => 'No assignment found for the given ship order and policy'
+                'message' => 'No assignment found for the given ship order and policy',
             ], 404);
         }
 
         return response()->json($assignment);
     }
+
     public function generatePolicyNumber()
     {
         $policyNumber = Policy::generatePolicyNumber();
+
         return response()->json([
-            'policy_number' => $policyNumber
+            'policy_number' => $policyNumber,
         ]);
     }
 
@@ -553,7 +563,7 @@ class PolicyController extends Controller
                 'vehicleDriverAssignments.vehicle',
                 'vehicleDriverAssignments.driver',
                 'vehicleDriverAssignments.shipContainers',
-                'user'
+                'user',
             ]);
         }])->findOrFail($shipOrderDataId);
         self::authorizeOrder(auth()->user(), $shipOrderData->id);
@@ -562,7 +572,7 @@ class PolicyController extends Controller
             'ship_order_data' => $shipOrderData,
             'policies' => $shipOrderData->policies,
             'remaining_slots' => $shipOrderData->remainingPolicySlots(),
-            'can_create_more' => $shipOrderData->canCreateMorePolicies()
+            'can_create_more' => $shipOrderData->canCreateMorePolicies(),
         ]);
     }
 
@@ -585,7 +595,7 @@ class PolicyController extends Controller
             return response()->json([
                 'message' => '
                 لا يُسمح بربط أكثر من مركبة واحدة بالوثيقة الواحدة.
-                '
+                ',
             ], 422);
         }
 
@@ -600,7 +610,7 @@ class PolicyController extends Controller
 
         return response()->json([
             'message' => 'Vehicle assignment added successfully with containers',
-            'assignment' => $assignment->load(['vehicle', 'driver', 'shipContainers'])
+            'assignment' => $assignment->load(['vehicle', 'driver', 'shipContainers']),
         ], 201);
     }
 
@@ -617,7 +627,7 @@ class PolicyController extends Controller
         $assignment->delete();
 
         return response()->json([
-            'message' => 'Vehicle assignment removed successfully'
+            'message' => 'Vehicle assignment removed successfully',
         ]);
     }
 
@@ -642,7 +652,7 @@ class PolicyController extends Controller
         if ($driverChanges && $assignment->driver_extras_count > 0) {
             return response()->json(['message' => 'لا يمكن تغيير سائق له إضافات مسجلة على هذه البوليصة. احذف الإضافات أولاً.'], 409);
         }
-        if (!empty($assignmentData)) {
+        if (! empty($assignmentData)) {
             $assignment->update($assignmentData);
         }
 
@@ -653,7 +663,7 @@ class PolicyController extends Controller
 
         return response()->json([
             'message' => 'Vehicle assignment updated successfully',
-            'assignment' => $assignment->load(['vehicle', 'driver', 'shipContainers'])
+            'assignment' => $assignment->load(['vehicle', 'driver', 'shipContainers']),
         ]);
     }
 
@@ -670,7 +680,7 @@ class PolicyController extends Controller
 
         return response()->json([
             'message' => 'Containers added to assignment successfully',
-            'assignment' => $assignment->load(['vehicle', 'driver', 'shipContainers'])
+            'assignment' => $assignment->load(['vehicle', 'driver', 'shipContainers']),
         ]);
     }
 
@@ -686,7 +696,7 @@ class PolicyController extends Controller
 
         return response()->json([
             'message' => 'Containers removed from assignment successfully',
-            'assignment' => $assignment->load(['vehicle', 'driver', 'shipContainers'])
+            'assignment' => $assignment->load(['vehicle', 'driver', 'shipContainers']),
         ]);
     }
 }

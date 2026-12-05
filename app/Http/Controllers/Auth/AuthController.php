@@ -23,16 +23,16 @@ class AuthController extends Controller
         $required = $user ? 'sometimes' : 'required';
 
         return [
-            'full_name'     => "{$required}|string|max:255",
-            'user_name'     => ["{$required}", 'string', 'max:255', Rule::unique('users', 'user_name')->ignore($user?->id)],
-            'email'         => ["{$required}", 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id)],
-            'password'      => "{$required}|string|min:8",
-            'phone_number'  => ["{$required}", 'string', 'max:20', Rule::unique('users', 'phone_number')->ignore($user?->id)],
-            'role'          => ['sometimes', 'nullable', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
+            'full_name' => "{$required}|string|max:255",
+            'user_name' => ["{$required}", 'string', 'max:255', Rule::unique('users', 'user_name')->ignore($user?->id)],
+            'email' => ["{$required}", 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id)],
+            'password' => "{$required}|string|min:8",
+            'phone_number' => ["{$required}", 'string', 'max:20', Rule::unique('users', 'phone_number')->ignore($user?->id)],
+            'role' => ['sometimes', 'nullable', 'string', Rule::exists('roles', 'name')->where('guard_name', 'web')],
             // Direct (per-user) permissions, granted in addition to the role's permissions.
-            'permissions'   => 'sometimes|array',
+            'permissions' => 'sometimes|array',
             'permissions.*' => ['string', 'distinct', Rule::exists('permissions', 'name')->where('guard_name', 'web')],
-            'treasury_id'   => 'nullable|array',
+            'treasury_id' => 'nullable|array',
             'treasury_id.*' => 'exists:treasuries,id',
         ];
     }
@@ -64,6 +64,7 @@ class AuthController extends Controller
         $this->ensureAdmin($request);
         try {
             $users = User::with('roles:id,name', 'permissions:id,name', 'treasuries')->get();
+
             return response()->json(['users' => $users], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Failed to retrieve users', 'message' => $this->safeError($e)], 500);
@@ -105,11 +106,12 @@ class AuthController extends Controller
     {
         try {
             $credentials = $request->only('email', 'password');
-            if (!auth()->attempt($credentials)) {
+            if (! auth()->attempt($credentials)) {
                 return response()->json(['error' => 'Invalid credentials'], 401);
             }
             $user = auth()->user();
             $token = $user->createToken('auth_token')->plainTextToken;
+
             return response()->json(['message' => 'Login successful', 'access_token' => $token, 'token_type' => 'Bearer'], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Login failed', 'message' => $this->safeError($e)], 500);
@@ -120,6 +122,7 @@ class AuthController extends Controller
     {
         try {
             $request->user()->currentAccessToken()->delete();
+
             return response()->json(['message' => 'Logout successful'], 200);
         } catch (\Exception $e) {
             return response()->json(['error' => 'Logout failed', 'message' => $this->safeError($e)], 500);
@@ -188,11 +191,13 @@ class AuthController extends Controller
                 ])->save();
                 $user->delete();
             });
+
             return response()->json(['message' => 'User deleted successfully'], 200);
         } catch (ValidationException|HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
             report($e);
+
             return response()->json(['error' => 'Failed to delete user', 'message' => 'تعذر حذف المستخدم.'], 500);
         }
     }

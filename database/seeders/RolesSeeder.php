@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\Models\Permission;
 use App\Models\User;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 class RolesSeeder extends Seeder
@@ -55,7 +55,7 @@ class RolesSeeder extends Seeder
             'delete',
             'export',
             'print',
-            'approve'
+            'approve',
         ];
 
         $permissions = [];
@@ -64,7 +64,7 @@ class RolesSeeder extends Seeder
             foreach ($actions as $action) {
 
                 $permission = Permission::firstOrCreate([
-                    'name' => "{$action} {$model}"
+                    'name' => "{$action} {$model}",
                 ]);
 
                 $permissions[] = $permission;

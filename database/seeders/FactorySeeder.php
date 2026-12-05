@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\Factory;
 use App\Models\Client;
+use App\Models\Factory;
+use Illuminate\Database\Seeder;
 
 class FactorySeeder extends Seeder
 {
@@ -19,10 +19,10 @@ class FactorySeeder extends Seeder
         }
 
         // Helper to safely get client ID by 1-based index
-        $getClientId = function($index) use ($clientIds) {
+        $getClientId = function ($index) use ($clientIds) {
             return $clientIds[($index - 1) % count($clientIds)];
         };
-        
+
         $factories = [
             // Factories for Client 1 (Al-Rajhi Industrial Group)
             [

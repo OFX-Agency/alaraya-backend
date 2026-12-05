@@ -57,7 +57,7 @@ class ShareLink extends Model
 
     public function tapActivity(Activity $activity, string $eventName): void
     {
-        $activity->description = class_basename($this) . " {$eventName}";
+        $activity->description = class_basename($this)." {$eventName}";
     }
 
     public static function generateSerialNumber()
@@ -65,11 +65,12 @@ class ShareLink extends Model
         do {
             $serial = strtoupper(Str::random(10));
         } while (self::where('serial_number', $serial)->exists());
+
         return $serial;
     }
+
     public function user()
     {
         return $this->belongsTo(User::class);
     }
-
 }
